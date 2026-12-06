@@ -1,6 +1,6 @@
 {
   "name": "@ronaldroe/micro-flow-editor",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "A visual, drag-and-drop builder for @ronaldroe/micro-flow logic flows, with a server that runs them (manual, webhook and schedule triggers), execution history in any SQL database, and a runtime to run exported flows in your own app.",
   "type": "module",
   "main": "lib/index.js",
@@ -62,7 +62,7 @@
   "homepage": "https://github.com/starkeysoft/micro-flow-editor#readme",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@ronaldroe/micro-flow": "^4.0.0",
+    "@ronaldroe/micro-flow": "^4.1.0",
     "express": "^5.2.1",
     "node-schedule": "^2.1.1",
     "sequelize": "^6.37.8",
