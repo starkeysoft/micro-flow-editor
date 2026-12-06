@@ -2,7 +2,7 @@
   <div class="flows-page">
     <header class="flows-header">
       <div class="brand">
-        <span class="logo" aria-hidden="true"></span>
+        <img class="logo" src="/logo.svg" alt="" />
         <h1>micro-flow &mdash; editor</h1>
       </div>
       <div class="header-actions">
@@ -276,7 +276,7 @@ onMounted(() => {
 }
 
 .brand { display: flex; align-items: center; gap: 0.75rem; }
-.logo { width: 28px; height: 28px; border-radius: 8px; background: var(--grad); box-shadow: 0 0 24px rgba(99, 102, 241, .55); }
+.logo { width: 28px; height: 28px; display: block; border-radius: 7px; box-shadow: 0 0 24px rgba(99, 102, 241, .55); }
 .header-actions { display: flex; gap: 0.5rem; }
 .header-actions label { cursor: pointer; }
 
