@@ -4,6 +4,13 @@ services:
     image: micro-flow-editor
     ports:
       - "${HOST_PORT:-8090}:8090"
+    # Served on the tailnet (private, NOT Funnel) at https://micro-flow-editor.<tailnet>.ts.net
+    # by the shared tsdproxy container in ~/home-server. Before adding `, tailscale_funnel`
+    # to make it public, turn on AUTH_ENABLED and BLOCK_PRIVATE_NETWORKS.
+    labels:
+      tsdproxy.enable: "true"
+      tsdproxy.name: "micro-flow-editor"
+      tsdproxy.port.1: "443/https:8090/http"
     environment:
       # Empty = SQLite in the micro-flow-editor-data volume. Set it in .env to
       # use another database, e.g. the optional ones below:
