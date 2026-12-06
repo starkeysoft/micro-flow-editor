@@ -159,6 +159,12 @@ export const ACTIONS = {
     body: parseJson(c.sample, 'Test body'),
   },
 
+  // A Subflow node passes its input in (ctx.subflow_call); Run in the
+  // editor, or the runtime with a trigger_payload, uses those instead.
+  subflow_trigger: (input, c, ctx) => (ctx.subflow_call
+    ? ctx.subflow_call.input
+    : ctx.trigger_payload ?? parseJson(c.sample, 'Test input')),
+
   http: (input, c, ctx, step) => httpRequest(input, c, ctx, step.max_timeout_ms),
 
   set(input, c, ctx) {

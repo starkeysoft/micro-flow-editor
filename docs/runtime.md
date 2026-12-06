@@ -289,6 +289,7 @@ It should show a single version, deduplicated. `@ronaldroe/micro-flow` (`^4.0.0`
 | | Server | Runtime |
 |-|--------|---------|
 | Triggers | Manual, schedule and webhook, while active | Whatever you call it from |
+| Subflow nodes | Run the named flow's latest snapshot | Not supported yet: compiling a flow with a Subflow node fails with a `GraphError` on that node |
 | Saved executions | Yes, in the database | No. You get the result object |
 | Node data size | Values over 64 KB are trimmed; 50 entries per node | Not trimmed |
 | `$execution` | `{ id, mode }` of the saved execution | `{ id: null, mode: 'runtime' }` |

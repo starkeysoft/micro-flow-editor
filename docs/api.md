@@ -389,7 +389,7 @@ All fields are optional. `graph` and `options` default to the flow's autosaved w
 
 ### POST /api/flows/:id/preview
 
-Compiles without running, for the editor's micro-flow tab.
+Compiles without running, for the editor's micro-flow tab. The flows its Subflow nodes run are compiled too, at their latest snapshots, and appear in the tree under the Subflow node.
 
 ```json
 { "graph": { … }, "trigger_id": null }

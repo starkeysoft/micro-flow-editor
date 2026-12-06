@@ -13,8 +13,10 @@
 import { EventEmitter } from 'events';
 import { Workflow } from '@ronaldroe/micro-flow';
 import { config } from '../config.js';
-import { Execution } from '../db.js';
+import { Execution, Flow } from '../db.js';
+import { flush, liveVersion } from '../drafts.js';
 import { compileGraph, describeTree } from './compile.js';
+import { resolveSubflows } from './subflows.js';
 import { createContext, stopContext, executeRoot } from './context.js';
 import { observe } from './observe.js';
 
@@ -60,7 +62,25 @@ function addLog(run, entry) {
   publish(run, { type: 'log', entry: full });
 }
 
-const nodeName = (run, node_id) => run.nodes.get(node_id)?.name ?? node_id;
+// Prefixed ids name nodes inside subflows ("Subflow › Node").
+const nodeName = (run, node_id) => run.compiled?.names.get(node_id) ?? run.nodes.get(node_id)?.name ?? node_id;
+
+// What a Subflow node runs: the flow's latest snapshot (its live version, the
+// same rule webhooks and schedules use), after writing any pending autosave
+// so a flow without snapshots runs its latest edits.
+async function loadLiveFlow(flow_id) {
+  await flush(flow_id);
+  const flow = await Flow.findByPk(flow_id);
+  if (!flow) return null;
+  const live = await liveVersion(flow);
+  return { id: flow.id, name: flow.name, graph: live.graph, options: live.options, snapshot_id: live.snapshot_id };
+}
+
+// Compiles a graph with every flow its Subflow nodes run.
+async function compileWithSubflows(flow, graph, ctx, options) {
+  const subflows = await resolveSubflows(graph, loadLiveFlow);
+  return compileGraph({ ...graph, name: flow.name }, ctx, { ...options, subflows, flow_stack: flow.id ? [flow.id] : [] });
+}
 
 
 export const activeRuns = () => [...runs.values()].map((run) => ({ id: run.id, flow_id: run.flow_id, mode: run.mode }));
@@ -122,7 +142,7 @@ async function startRun({ flow, graph, mode, trigger_id, trigger_payload, option
   });
 
   // Compile before creating the row, so a broken graph is just an error reply.
-  run.compiled = compileGraph({ ...graph, name: flow.name }, run.ctx, {
+  run.compiled = await compileWithSubflows(flow, graph, run.ctx, {
     trigger_id,
     exit_on_error: options?.exit_on_error !== false,
     max_loop_iterations: config.max_loop_iterations,
@@ -133,7 +153,8 @@ async function startRun({ flow, graph, mode, trigger_id, trigger_payload, option
     mode,
     status: 'running',
     started_at: run.started_at,
-    graph,
+    // The flows its Subflow nodes ran, so their records can be named later.
+    graph: Object.keys(run.compiled.subflows_used).length ? { ...graph, subflows: run.compiled.subflows_used } : graph,
   });
   run.id = row.id;
   run.ctx.execution = { id: row.id, mode };
@@ -222,8 +243,8 @@ export async function markInterrupted() {
 }
 
 // For the editor's "micro-flow" tab: compile without running.
-export function preview(flow, graph, trigger_id = null) {
-  const compiled = compileGraph({ ...graph, name: flow.name }, createContext(), {
+export async function preview(flow, graph, trigger_id = null) {
+  const compiled = await compileWithSubflows(flow, graph, createContext(), {
     trigger_id,
     exit_on_error: flow.options?.exit_on_error !== false,
     max_loop_iterations: config.max_loop_iterations,

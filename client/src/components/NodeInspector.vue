@@ -120,7 +120,7 @@
           <div class="field">
             <label class="label" for="s-timeout">Timeout ms (max_timeout_ms)</label>
             <input id="s-timeout" class="input" type="number" min="0" inputmode="numeric" placeholder="default" :value="settings.timeout_ms" @input="settings.timeout_ms = $event.target.value === '' ? '' : clampInt($event.target.value, 0, 86400000)" />
-            <p class="field-hint">{{ isContainer ? 'Blank = no timeout (this node contains a branch).' : 'Blank = 30000 ms, micro-flow\'s default.' }} Applies to each attempt.</p>
+            <p class="field-hint">{{ isContainer ? 'Blank = no timeout (this node contains a branch or a whole flow).' : 'Blank = 30000 ms, micro-flow\'s default.' }} Applies to each attempt.</p>
           </div>
         </template>
         <div class="field">
@@ -185,7 +185,7 @@ const def = computed(() => NODE_TYPES[props.node.data.type]);
 const config = computed(() => props.node.data.config);
 const settings = computed(() => props.node.data.settings);
 const visibleFields = computed(() => def.value.fields.filter((f) => !f.show || f.show(config.value)));
-const isContainer = computed(() => ['if', 'switch', 'loop', 'repeat', 'while'].includes(def.value.kind));
+const isContainer = computed(() => ['if', 'switch', 'loop', 'repeat', 'while', 'subflow'].includes(def.value.kind));
 const nameTaken = computed(() => props.names.includes(props.node.data.name));
 const run = computed(() => props.runs[runIndex.value] ?? {});
 const webhookUrl = computed(() => `${location.origin}/webhook/${String(config.value.path ?? '').replace(/^\/+/, '')}`);

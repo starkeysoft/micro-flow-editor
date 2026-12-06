@@ -281,7 +281,7 @@ router.post('/flows/:id/run', handle(async (req, res) => {
 router.post('/flows/:id/preview', handle(async (req, res) => {
   const flow = await load(req);
   const graph = req.body?.graph ? cleanGraph(req.body.graph) : flow.graph;
-  res.json(preview(flow, graph, req.body?.trigger_id ?? null));
+  res.json(await preview(flow, graph, req.body?.trigger_id ?? null));
 }));
 
 // ── Autosave ──

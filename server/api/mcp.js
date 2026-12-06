@@ -17,7 +17,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { Flow, Execution } from '../db.js';
 import { config } from '../config.js';
 import {
-  NODE_TYPES, GROUPS, OPERATORS, TRANSFORM_OPS, isTrigger, outputsOf, hasInput,
+  NODE_TYPES, GROUPS, OPERATORS, TRANSFORM_OPS, isTrigger, outputsOf, hasInput, recordNames,
 } from '../../shared/nodes.js';
 import { TEMPLATES } from '../../shared/templates.js';
 import { runFlow, stopRun, preview, clip, BusyError } from '../engine/runner.js';
@@ -44,7 +44,12 @@ Graph: { "nodes": [ { "id", "type", "name", "x", "y", "config", "settings" } ], 
 - x, y: canvas position. Lay flows out left to right, ~260 px between columns and ~120 px between rows.
 - edges: "from" node id, "port" (one of that node's outputs; "main" for single-output nodes), "to" node id.
   Several edges from one port run those branches one after another. Triggers have no input.
-- Every flow needs a trigger (manual, webhook or schedule). No cycles: use loop / repeat / while nodes.
+- Every flow needs a trigger (manual, webhook, schedule or subflow_trigger). No cycles: use loop / repeat / while nodes.
+- Subflows: a "subflow" node runs another flow as one step (config.flow_id = an id from list_flows; that
+  flow needs one "subflow_trigger", which outputs the subflow node's resolved "input"). The other flow runs
+  its latest saved snapshot with its own data ($node inside it means its own nodes); the subflow node
+  outputs its Respond body if one ran, else its last output. Records of its nodes are named
+  "Subflow › Node". Subflows can't form a cycle.
 - Loop, Repeat and Repeat While have two ports: "each" (the body, run per item) and "done" (gets the
   list of the body's results). If has "true"/"false"; Switch has "case-0".."case-N" plus "default".
 
@@ -120,10 +125,10 @@ function reachableIds(graph) {
   return seen;
 }
 
-function check(flow, graph, trigger_id) {
+async function check(flow, graph, trigger_id) {
   const triggers = graph.nodes.filter((n) => isTrigger(n.type)).map((n) => ({ id: n.id, type: n.type, name: n.name }));
   try {
-    const { tree } = preview(flow, graph, trigger_id);
+    const { tree } = await preview(flow, graph, trigger_id);
     return { ok: true, triggers, warnings: graphWarnings(graph, reachableIds(graph)), compiled: tree };
   } catch (error) {
     if (!(error instanceof GraphError)) throw error;
@@ -134,7 +139,8 @@ function check(flow, graph, trigger_id) {
 // What a finished (or running) execution looks like to an agent: per node,
 // how often it ran and its last result.
 function describeExecution(execution, { nodes = execution.graph?.nodes ?? [], include_log = true } = {}) {
-  const names = new Map(nodes.map((n) => [n.id, n.name]));
+  // recordNames() adds "Subflow › Node" names for the prefixed ids of nodes inside subflows.
+  const names = new Map([...recordNames(execution.graph ?? {}), ...nodes.map((n) => [n.id, n.name])]);
   const node_results = Object.entries(execution.node_runs ?? {}).map(([node_id, runs]) => {
     const last = runs.at(-1) ?? {};
     return {
@@ -281,7 +287,7 @@ function buildServer(user) {
       body = { name, description: description ?? found.description, options: options ?? found.options, graph: found.graph };
     }
     const flow = await createFlow(body);
-    return { ...(await full(flow)), check: check(flow, flow.graph, null) };
+    return { ...(await full(flow)), check: await check(flow, flow.graph, null) };
   }));
 
   server.registerTool('update_flow', {
@@ -300,7 +306,7 @@ function buildServer(user) {
     const body = { name, description, options: options && cleanOptions({ ...flow.options, ...options }) };
     if (graph) body.graph = parseGraph(graph);
     await updateFlow(flow, body, { label: 'Saved through MCP', created_by: who, source: 'mcp' });
-    return { ...(await full(flow)), check: check(flow, flow.graph, null) };
+    return { ...(await full(flow)), check: await check(flow, flow.graph, null) };
   }));
 
   server.registerTool('set_flow_active', {

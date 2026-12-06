@@ -201,6 +201,15 @@ export const NODE_TYPES = {
     summary: (c) => `${c.method} /webhook/${c.path}`,
   },
 
+  subflow_trigger: {
+    title: 'Subflow Trigger', group: 'Triggers', icon: '⧉', kind: 'trigger', color: '#f59e0b',
+    micro: 'Workflow + Step', inputs: false, outputs: ['main'],
+    blurb: 'Lets other flows run this one with a Subflow node. Outputs what the calling Subflow node passes in; Run in the editor uses the test input. A flow can have one.',
+    defaults: { sample: '{}' },
+    fields: [{ key: 'sample', label: 'Test input (used by Run)', kind: 'json' }],
+    summary: () => 'run by a Subflow node',
+  },
+
   // ── Data ──
   http: {
     title: 'HTTP Request', group: 'Data', icon: '⇄', kind: 'action', color: '#38bdf8',
@@ -333,6 +342,18 @@ export const NODE_TYPES = {
     summary: (c) => trim(`while ${describeCondition(c.path, c.op, c.value)}`),
   },
 
+  subflow: {
+    title: 'Subflow', group: 'Flow', icon: '⧉', kind: 'subflow', color: '#f59e0b',
+    micro: 'Step › Workflow callable', outputs: ['main'],
+    blurb: 'Runs another flow as one step: its whole compiled Workflow is this Step\'s callable. The other flow starts at its Subflow Trigger with the input below, and runs its latest saved version. Outputs its Respond body if a Respond node ran, else its last output. If it fails, this node fails (and retries the whole flow).',
+    defaults: { flow_id: '', input: '{{$}}' },
+    fields: [
+      { key: 'flow_id', label: 'Flow id', kind: 'text', placeholder: 'id of a flow with a Subflow Trigger' },
+      { key: 'input', label: 'Input (passed to its Subflow Trigger)', kind: 'textarea' },
+    ],
+    summary: (c) => (c.flow_id ? `flow ${trim(c.flow_id, 24)}` : 'no flow chosen'),
+  },
+
   wait: {
     title: 'Wait', group: 'Flow', icon: '⏱', kind: 'delay', color: '#94a3b8',
     micro: 'DelayStep › relative', outputs: ['main'],
@@ -408,6 +429,25 @@ export const hasInput = (node) => NODE_TYPES[node.type]?.inputs !== false;
 
 export const portLabel = (node, port) =>
   NODE_TYPES[node.type]?.portLabel?.(node.config ?? {}, port) ?? (port === 'main' ? '' : port);
+
+// Names for every node a run can record, including nodes inside Subflows,
+// whose records are keyed "<subflow node id>/<node id>" (nested deeper for
+// Subflows inside Subflows). `subflows` is { [flow_id]: { name, graph } }, as
+// stored on an execution's graph. Returns Map(id → "Subflow › Node").
+export function recordNames(graph, subflows = graph?.subflows ?? {}) {
+  const names = new Map();
+  const walk = (g, id_prefix, name_prefix, stack) => {
+    for (const node of g?.nodes ?? []) {
+      names.set(id_prefix + node.id, name_prefix + node.name);
+      const child = node.type === 'subflow' ? subflows[node.config?.flow_id] : null;
+      if (child && !stack.includes(node.config.flow_id) && stack.length < 10) {
+        walk(child.graph, `${id_prefix}${node.id}/`, `${name_prefix}${node.name} › `, [...stack, node.config.flow_id]);
+      }
+    }
+  };
+  walk(graph, '', '', []);
+  return names;
+}
 
 export const defaultSettings = () => ({ retries: 0, timeout_ms: '', notes: '' });
 

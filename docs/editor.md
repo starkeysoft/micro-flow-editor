@@ -99,7 +99,7 @@ The node's own fields, with a short description at the top. Fields that hold JSO
 ### Settings
 
 - **Retries (max_retries)** - 0 to 10. micro-flow runs the step again this many times if it fails.
-- **Timeout ms (max_timeout_ms)** - applies to each attempt. Blank means 30000 ms (micro-flow's default) for ordinary nodes, and no timeout for nodes that contain branches (If, Switch, Loop Over Items, Repeat, Repeat While).
+- **Timeout ms (max_timeout_ms)** - applies to each attempt. Blank means 30000 ms (micro-flow's default) for ordinary nodes, and no timeout for nodes that contain branches or a whole flow (If, Switch, Loop Over Items, Repeat, Repeat While, Subflow).
 - **Notes** - free text for yourself.
 - **Duplicate** and **Delete node** buttons.
 
@@ -113,7 +113,7 @@ After a run, the Data tab shows what the node did on each pass: **Run N of M** w
 
 Press **▶ Run** in the top bar (or Ctrl/⌘ + Enter). Run sends the canvas as it is now, whether or not it is in a snapshot. (Webhook and scheduled runs of an active flow use the latest snapshot instead; see [Saving and Snapshots](#saving-and-snapshots).)
 
-When a flow has several triggers, Run starts from the selected trigger if one is selected. Otherwise it starts from the first Manual Trigger, or else the first trigger. The **▶** button on a trigger node runs from that trigger. Running a Webhook Trigger by hand uses its **Test body**. Running a Schedule Trigger by hand outputs `{ timestamp }`.
+When a flow has several triggers, Run starts from the selected trigger if one is selected. Otherwise it starts from the first Manual Trigger, or else the first trigger. The **▶** button on a trigger node runs from that trigger. Running a Webhook Trigger by hand uses its **Test body**, and a Subflow Trigger its **Test input**. Running a Schedule Trigger by hand outputs `{ timestamp }`.
 
 While a run is in progress:
 
