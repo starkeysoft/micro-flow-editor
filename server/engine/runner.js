@@ -11,16 +11,16 @@
 // Each run's ctx (shared by node actions and compiled steps) comes from
 // context.js.
 import { EventEmitter } from 'events';
-import { Workflow, State } from '@ronaldroe/micro-flow';
+import { Workflow } from '@ronaldroe/micro-flow';
 import { config } from '../config.js';
 import { Execution } from '../db.js';
 import { compileGraph, describeTree } from './compile.js';
 import { createContext, stopContext, executeRoot } from './context.js';
 import { observe } from './observe.js';
 
-// micro-flow logs every event to the console unless this is set. The
-// deprecated State singleton's flag is still the only switch.
-State.set('log_suppress', true);
+// micro-flow logs every event to the console unless this is set. It's a
+// static on micro-flow's base class, so it covers steps as well as workflows.
+Workflow.log_suppress = true;
 
 export const bus = new EventEmitter();
 bus.setMaxListeners(0);
