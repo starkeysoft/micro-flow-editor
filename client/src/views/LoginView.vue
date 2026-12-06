@@ -2,7 +2,7 @@
   <div class="login-page">
     <form class="login-card" @submit.prevent="submit">
       <div class="brand">
-        <span class="logo" aria-hidden="true"></span>
+        <img class="logo" src="/logo.svg" alt="" />
         <h1>micro-flow &mdash; editor</h1>
       </div>
 
@@ -95,7 +95,7 @@ onMounted(() => {
 
 .login-card .field + .field { margin-top: 0; }
 .brand { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.4rem; }
-.logo { width: 26px; height: 26px; border-radius: 8px; background: var(--grad); box-shadow: 0 0 24px rgba(99, 102, 241, .55); flex: none; }
+.logo { width: 26px; height: 26px; display: block; border-radius: 7px; box-shadow: 0 0 24px rgba(99, 102, 241, .55); flex: none; }
 .brand h1 { font-size: 0.95rem; }
 .login-card .button { margin-top: 0.3rem; }
 </style>
