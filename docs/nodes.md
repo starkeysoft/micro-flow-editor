@@ -244,6 +244,7 @@ Runs another flow as one step. **Compiles to:** a group `Step` whose callable is
 - **Output:** the body of a [Respond to Webhook](#respond-to-webhook) node if one ran in the other flow, otherwise its last output. Its Respond node doesn't answer this flow's webhook caller.
 - **Errors:** if the other flow fails, this node fails with its error. Retries run the whole other flow again. If the other flow has **Stop on first error** off, its failures don't fail this node.
 - Its runs are recorded in this flow's execution: each of its nodes under the id `<subflow node id>/<node id>`, named `<Subflow name> › <node name>`; its Output cards and Log lines appear in this run too. They don't appear in the other flow's executions. In the editor, this node's **Data** tab lists them under **Inside the subflow**.
+- **Export** includes every flow its Subflow nodes run (`subflows`), so the file imports elsewhere, with new ids, and runs in the [runtime](runtime.md). Archiving or deleting a flow other flows run asks first (the API answers `409` unless forced).
 - A flow can't end up running itself (directly or through other subflows); subflows nest at most 8 deep. These, a missing flow and a missing Subflow Trigger are errors on the Subflow node when the flow is compiled.
 
 ### Wait

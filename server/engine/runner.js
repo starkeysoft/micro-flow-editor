@@ -68,12 +68,12 @@ const nodeName = (run, node_id) => run.compiled?.names.get(node_id) ?? run.nodes
 // What a Subflow node runs: the flow's latest snapshot (its live version, the
 // same rule webhooks and schedules use), after writing any pending autosave
 // so a flow without snapshots runs its latest edits.
-async function loadLiveFlow(flow_id) {
+export async function loadLiveFlow(flow_id) {
   await flush(flow_id);
   const flow = await Flow.findByPk(flow_id);
   if (!flow) return null;
   const live = await liveVersion(flow);
-  return { id: flow.id, name: flow.name, graph: live.graph, options: live.options, snapshot_id: live.snapshot_id };
+  return { id: flow.id, name: flow.name, description: flow.description, graph: live.graph, options: live.options, snapshot_id: live.snapshot_id };
 }
 
 // Compiles a graph with every flow its Subflow nodes run.

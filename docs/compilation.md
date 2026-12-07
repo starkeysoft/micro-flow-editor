@@ -140,7 +140,7 @@ A [Filter](nodes.md#filter-stop-if) directly in the branch breaks the body `Work
 
 A [Subflow](nodes.md#subflow) node runs another flow, using micro-flow's own composition: a `Step`'s callable can be a whole `Workflow`, and when that `Workflow` fails, so does the `Step`.
 
-**Before compiling**, the server loads every flow the graph's Subflow nodes name, recursively (`resolveSubflows()` in `server/engine/subflows.js`), because `compileGraph()` is synchronous. Each flow is loaded once, at its latest snapshot (`liveVersion()`), after writing its pending autosave.
+**Before compiling**, the server loads every flow the graph's Subflow nodes name, recursively (`resolveSubflows()` in `server/engine/subflows.js`), because `compileGraph()` is synchronous. Each flow is loaded once, at its latest snapshot (`liveVersion()`), after writing its pending autosave. The [runtime](runtime.md) does the same synchronously (`resolveSubflowsSync()`), from its `flows` option or the export's `subflows`.
 
 **While compiling**, the other flow's graph is compiled into its own tree of `Workflow`s, started at its Subflow Trigger, and placed in a group `Step` like a loop's:
 

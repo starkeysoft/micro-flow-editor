@@ -15,9 +15,24 @@ async function request(method, url, body) {
     error.status = res.status;
     error.node_id = data.node_id ?? null;
     error.deactivated = Boolean(data.deactivated);
+    error.callers = data.callers ?? null;
     throw error;
   }
   return data;
+}
+
+// Archiving or deleting a flow that other flows run with a Subflow node
+// answers 409 with `callers`. This asks, then repeats the action with force.
+// Resolves to false when the user says no.
+export async function confirmCallers(action, verb) {
+  try {
+    return await action(false);
+  } catch (error) {
+    if (error.status !== 409 || !error.callers?.length) throw error;
+    const names = error.callers.map((c) => `• ${c.name}`).join('\n');
+    if (!confirm(`These flows run this one with a Subflow node:\n\n${names}\n\nThey will fail until they're changed. ${verb} anyway?`)) return false;
+    return action(true);
+  }
 }
 
 export const api = {
@@ -27,7 +42,7 @@ export const api = {
   subflowTargets: () => request('GET', '/api/flows/callable'),
   getFlow: (id) => request('GET', `/api/flows/${id}`),
   updateFlow: (id, body) => request('PUT', `/api/flows/${id}`, body),
-  deleteFlow: (id) => request('DELETE', `/api/flows/${id}`),
+  deleteFlow: (id, force = false) => request('DELETE', `/api/flows/${id}${force ? '?force=1' : ''}`),
   duplicateFlow: (id) => request('POST', `/api/flows/${id}/duplicate`),
   importFlow: (body) => request('POST', '/api/flows/import', body),
   exportUrl: (id) => `/api/flows/${id}/export`,
@@ -48,7 +63,7 @@ export const api = {
   snapshotExportUrl: (id) => `/api/snapshots/${id}/export`,
 
   // Archive
-  archiveFlow: (id) => request('POST', `/api/flows/${id}/archive`),
+  archiveFlow: (id, force = false) => request('POST', `/api/flows/${id}/archive${force ? '?force=1' : ''}`),
   listArchived: () => request('GET', '/api/archive'),
   getArchived: (id) => request('GET', `/api/archive/${id}`),
   unarchiveFlow: (id) => request('POST', `/api/archive/${id}/unarchive`),

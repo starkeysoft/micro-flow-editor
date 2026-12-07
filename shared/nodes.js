@@ -443,10 +443,15 @@ export const portLabel = (node, port) =>
 // Subflows inside Subflows). `subflows` is { [flow_id]: { name, graph } }, as
 // stored on an execution's graph. Returns Map(id → "Subflow › Node").
 export function recordNames(graph, subflows = graph?.subflows ?? {}) {
-  const names = new Map();
+  return new Map([...recordNodes(graph, subflows)].map(([id, { name }]) => [id, name]));
+}
+
+// The same walk, keeping each node: Map(record id → { node, name }).
+export function recordNodes(graph, subflows = graph?.subflows ?? {}) {
+  const found = new Map();
   const walk = (g, id_prefix, name_prefix, stack) => {
     for (const node of g?.nodes ?? []) {
-      names.set(id_prefix + node.id, name_prefix + node.name);
+      found.set(id_prefix + node.id, { node, name: name_prefix + node.name });
       const child = node.type === 'subflow' ? subflows[node.config?.flow_id] : null;
       if (child && !stack.includes(node.config.flow_id) && stack.length < 10) {
         walk(child.graph, `${id_prefix}${node.id}/`, `${name_prefix}${node.name} › `, [...stack, node.config.flow_id]);
@@ -454,7 +459,7 @@ export function recordNames(graph, subflows = graph?.subflows ?? {}) {
     }
   };
   walk(graph, '', '', []);
-  return names;
+  return found;
 }
 
 export const defaultSettings = () => ({ retries: 0, timeout_ms: '', notes: '' });

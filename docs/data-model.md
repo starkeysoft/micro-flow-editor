@@ -207,9 +207,12 @@ Optional. The editor sends its pan and zoom here with every autosave, so a flow 
   "name": "Webhook echo API",
   "description": "A tiny HTTP endpoint: …",
   "options": { "exit_on_error": true },
-  "graph": { "nodes": [ … ], "edges": [ … ], "viewport": { … } }
+  "graph": { "nodes": [ … ], "edges": [ … ], "viewport": { … } },
+  "subflows": { "<flow id>": { "name": "…", "description": "…", "options": { … }, "graph": { … } } }
 }
 ```
+
+`subflows` is there only when the flow has [Subflow](nodes.md#subflow) nodes: every flow they run (recursively), at its latest snapshot, keyed by its id on the server it came from. Importing can recreate them with new ids (see [POST /api/flows/import](api.md#post-apiflowsimport)), and the runtime runs them from this map.
 
 Import it on the flows page (or with `POST /api/flows/import`), or run it with the [runtime](runtime.md). Exports contain no executions and no active state.
 

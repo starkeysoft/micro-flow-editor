@@ -45,7 +45,7 @@ Build the flow in the editor and choose **⋯ → Export JSON** (or the ⇩ butt
 
 | Shape | Example |
 |-------|---------|
-| An export file | `{ format: 'micro-flow-editor', version: 1, name, description, options, graph }` |
+| An export file | `{ format: 'micro-flow-editor', version: 1, name, description, options, graph, subflows? }` |
 | A flow | `{ name, graph, options }` (e.g. a row from the [REST API](api.md#get-apiflowsid)) |
 | A bare graph | `{ nodes, edges }` (named `flow`, default options) |
 
@@ -94,6 +94,7 @@ Compiles and runs in one call: `runFlow(flow, options)` is `compileFlow(flow, op
 | `block_private_networks` | `boolean` | `false` | The [SSRF guard](server.md#ssrf-guard) for HTTP Request nodes. |
 | `onNodeRun` | `(node, entry) => void` | none | Called each time a node finishes, fails, retries or is skipped. `node` is the graph node and `entry` is a [node run](#node_runs). |
 | `onOutput` | `(card) => void` | none | Called for each Output Card: `{ title, image, text, tone }`. |
+| `flows` | function, `Map` or object | the export's own `subflows` | The flows [Subflow](nodes.md#subflow) nodes run, by flow id: `(id) => flow` (synchronous), a `Map` or a plain object. Each value is an export file or a flow (`{ name, graph, options }`). A Subflow node whose flow isn't found fails compilation with a `GraphError` on that node. |
 | `onLog` | `(text, level) => void` | none | Called for each Log node message, each retry (`<name>: retry N of M`, level `warn`) and each Filter break (`Filter stopped the branch "…"`). `level` is `info`, `warn` or `error`. |
 
 ## The Result
@@ -289,7 +290,7 @@ It should show a single version, deduplicated. `@ronaldroe/micro-flow` (`^4.0.0`
 | | Server | Runtime |
 |-|--------|---------|
 | Triggers | Manual, schedule and webhook, while active | Whatever you call it from |
-| Subflow nodes | Run the named flow's latest snapshot | Not supported yet: compiling a flow with a Subflow node fails with a `GraphError` on that node |
+| Subflow nodes | Run the named flow's latest snapshot | Run the flow from the `flows` option, or the export's `subflows` (the latest snapshots when it was exported). Their records are in `node_runs` under `<subflow node id>/<node id>`, and `onNodeRun` gets the child node |
 | Saved executions | Yes, in the database | No. You get the result object |
 | Node data size | Values over 64 KB are trimmed; 50 entries per node | Not trimmed |
 | `$execution` | `{ id, mode }` of the saved execution | `{ id: null, mode: 'runtime' }` |

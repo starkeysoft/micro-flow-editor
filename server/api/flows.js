@@ -1,8 +1,10 @@
 // REST API for flows and their executions, mounted at /api.
 import express from 'express';
+import { Op } from 'sequelize';
 import { sequelize, Flow, Execution, Snapshot, ArchivedFlow } from '../db.js';
 import { NODE_TYPES, withDefaults } from '../../shared/nodes.js';
-import { runFlow, stopRun, stopFlowRuns, preview, activeRuns, BusyError, bus } from '../engine/runner.js';
+import { runFlow, stopRun, stopFlowRuns, preview, activeRuns, BusyError, bus, loadLiveFlow } from '../engine/runner.js';
+import { resolveSubflows, subflowIds } from '../engine/subflows.js';
 import { registerLive, unregister, triggerSummary } from '../engine/triggers.js';
 import {
   saveDraft, flush, flushAll, discard, createSnapshot, latestSnapshot, hasUnsnapshottedChanges,
@@ -128,7 +130,11 @@ const handle = (fn) => async (req, res) => {
     } else if (error instanceof BusyError) {
       res.status(429).json({ error: error.message });
     } else if (error instanceof InputError) {
-      res.status(error.status ?? 400).json({ error: error.message, ...(error.deactivated ? { deactivated: true } : {}) });
+      res.status(error.status ?? 400).json({
+        error: error.message,
+        ...(error.deactivated ? { deactivated: true } : {}),
+        ...(error.callers ? { callers: error.callers } : {}),
+      });
     } else {
       console.error(error);
       res.status(500).json({ error: error.message });
@@ -180,6 +186,43 @@ export async function subflowTargets() {
 router.get('/flows/callable', handle(async (req, res) => {
   res.json(await subflowTargets());
 }));
+
+// Flows whose Subflow nodes run this one, in their working copy or in the
+// version their triggers run (latest snapshot): [{ id, name }]. A LIKE on the
+// JSON text narrows the rows to parse.
+export async function findCallers(flow_id) {
+  await flushAll().catch((error) => console.error(`Autosave flush failed: ${error.message}`));
+  const like = { [Op.like]: `%${flow_id}%` };
+  const by_row = await Flow.findAll({ where: { graph: like }, attributes: ['id'] });
+  const by_snapshot = await Snapshot.findAll({ where: { graph: like }, attributes: ['flow_id'] });
+  const candidates = new Set([...by_row.map((f) => f.id), ...by_snapshot.map((s) => s.flow_id)]);
+  candidates.delete(flow_id);
+  const callers = [];
+  for (const id of candidates) {
+    const flow = await Flow.findByPk(id);
+    if (!flow) continue;
+    const latest = await latestSnapshot(id);
+    if ([flow.graph, latest?.graph].some((graph) => graph && subflowIds(graph).includes(flow_id))) {
+      callers.push({ id: flow.id, name: flow.name });
+    }
+  }
+  return callers.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+const isForced = (req) => ['1', 'true'].includes(String(req.query?.force ?? ''));
+
+// Archiving or deleting a flow other flows call breaks them: refuse with 409
+// and the callers, unless forced (?force=1).
+export async function assertNoCallers(flow, force = false) {
+  if (force) return;
+  const callers = await findCallers(flow.id);
+  if (!callers.length) return;
+  const names = callers.map((c) => `"${c.name}"`).join(', ');
+  throw Object.assign(
+    new InputError(`${callers.length === 1 ? 'Another flow runs' : `${callers.length} flows run`} this one with a Subflow node (${names}); they would fail. Pass force to go ahead anyway.`),
+    { status: 409, callers },
+  );
+}
 
 // Creates a flow (switched off). Without a graph it gets one Manual Trigger.
 export async function createFlow(body = {}) {
@@ -241,6 +284,7 @@ router.put('/flows/:id', handle(async (req, res) => {
 
 router.delete('/flows/:id', handle(async (req, res) => {
   const flow = await load(req);
+  await assertNoCallers(flow, isForced(req));
   unregister(flow.id);
   stopFlowRuns(flow.id);
   await discard(flow.id);
@@ -262,31 +306,77 @@ router.post('/flows/:id/duplicate', handle(async (req, res) => {
   res.status(201).json(await full(copy));
 }));
 
-// Export format: { format: 'micro-flow-editor', version: 1, name, description, options, graph }
+// Export format: { format: 'micro-flow-editor', version: 1, name, description, options, graph,
+// subflows? }. subflows holds every flow its Subflow nodes run (recursively), at
+// their latest snapshots, keyed by flow id: { [id]: { name, description, options, graph } }.
+// It's left out when there are none; older importers ignore it.
+export async function exportFile({ name, description, options, graph }) {
+  const used = await resolveSubflows(graph, loadLiveFlow);
+  const subflows = Object.fromEntries([...used].map(([id, f]) => [id, {
+    name: f.name, description: f.description ?? '', options: f.options, graph: f.graph,
+  }]));
+  return {
+    format: 'micro-flow-editor', version: 1, name, description, options, graph,
+    ...(used.size ? { subflows } : {}),
+  };
+}
+
 router.get('/flows/:id/export', handle(async (req, res) => {
   const flow = await load(req);
   const file = `${flow.name.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'flow'}.json`;
-  res.attachment(file).json({
-    format: 'micro-flow-editor',
-    version: 1,
-    name: flow.name,
-    description: flow.description,
-    options: flow.options,
-    graph: flow.graph,
-  });
+  res.attachment(file).json(await exportFile(flow));
 }));
 
-router.post('/flows/import', handle(async (req, res) => {
-  const body = req.body ?? {};
+// Imports an export file as a new flow (switched off). With import_subflows
+// (default true), the flows in its `subflows` map become new flows too, each
+// with an `Imported` snapshot (what Subflow nodes run), and every Subflow node
+// pointing at one of them is rewritten to the new id. With import_subflows
+// false, Subflow nodes keep their ids: right when those flows exist here.
+export async function importFlow(body = {}) {
   if (!isObject(body.graph)) throw new InputError('not a micro-flow-editor export: "graph" is missing');
-  const flow = await Flow.create({
-    name: str(body.name, 200).trim() || 'Imported flow',
-    description: str(body.description, 1000),
-    graph: cleanGraph(body.graph),
-    options: cleanOptions(body.options),
-    active: false,
+  const entries = isObject(body.subflows) && body.import_subflows !== false
+    ? Object.entries(body.subflows).filter(([, f]) => isObject(f) && isObject(f.graph))
+    : [];
+  if (entries.length > 100) throw new InputError('an export may hold at most 100 subflows');
+  // Clean every graph first, so a bad one fails the import before anything is written.
+  const children = entries.map(([old_id, f]) => ({ old_id, f, graph: cleanGraph(f.graph) }));
+  const root_graph = cleanGraph(body.graph);
+
+  const { flow, created } = await sequelize.transaction(async (transaction) => {
+    const created = [];
+    for (const child of children) {
+      created.push(await Flow.create({
+        name: str(child.f.name, 200).trim() || 'Imported subflow',
+        description: str(child.f.description, 1000),
+        graph: child.graph,
+        options: cleanOptions(child.f.options),
+        active: false,
+      }, { transaction }));
+    }
+    const ids = new Map(children.map((c, i) => [c.old_id, created[i].id]));
+    const rewrite = (graph) => ({
+      ...graph,
+      nodes: graph.nodes.map((n) => (n.type === 'subflow' && ids.has(n.config?.flow_id)
+        ? { ...n, config: { ...n.config, flow_id: ids.get(n.config.flow_id) } }
+        : n)),
+    });
+    for (const row of created) await row.update({ graph: rewrite(row.graph) }, { transaction });
+    const flow = await Flow.create({
+      name: str(body.name, 200).trim() || 'Imported flow',
+      description: str(body.description, 1000),
+      graph: rewrite(root_graph),
+      options: cleanOptions(body.options),
+      active: false,
+    }, { transaction });
+    return { flow, created };
   });
-  res.status(201).json(await full(flow));
+  for (const row of created) await createSnapshot(row, { label: 'Imported' });
+  return { flow, subflows: created.map((row) => ({ id: row.id, name: row.name })) };
+}
+
+router.post('/flows/import', handle(async (req, res) => {
+  const { flow, subflows } = await importFlow(req.body ?? {});
+  res.status(201).json({ ...(await full(flow)), imported_subflows: subflows });
 }));
 
 // Runs the flow. The editor sends its current (maybe unsaved) graph.
@@ -369,14 +459,7 @@ router.get('/snapshots/:id/export', handle(async (req, res) => {
   const snapshot = await loadSnapshot(req);
   const stamp = snapshot.createdAt.toISOString().slice(0, 16).replace(/[:T]/g, '-');
   const base = snapshot.name.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'flow';
-  res.attachment(`${base}-${stamp}.json`).json({
-    format: 'micro-flow-editor',
-    version: 1,
-    name: snapshot.name,
-    description: snapshot.description,
-    options: snapshot.options,
-    graph: snapshot.graph,
-  });
+  res.attachment(`${base}-${stamp}.json`).json(await exportFile(snapshot));
 }));
 
 router.delete('/snapshots/:id', handle(async (req, res) => {
@@ -454,7 +537,9 @@ export async function archiveFlow(flow, user = null) {
 }
 
 router.post('/flows/:id/archive', handle(async (req, res) => {
-  res.json(await archiveFlow(await load(req), req.user?.username ?? null));
+  const flow = await load(req);
+  await assertNoCallers(flow, isForced(req));
+  res.json(await archiveFlow(flow, req.user?.username ?? null));
 }));
 
 router.get('/archive', handle(async (req, res) => {
@@ -471,14 +556,7 @@ router.get('/archive/:id', handle(async (req, res) => {
 router.get('/archive/:id/export', handle(async (req, res) => {
   const archived = await loadArchived(req);
   const file = `${archived.name.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'flow'}.json`;
-  res.attachment(file).json({
-    format: 'micro-flow-editor',
-    version: 1,
-    name: archived.name,
-    description: archived.description,
-    options: archived.options,
-    graph: archived.graph,
-  });
+  res.attachment(file).json(await exportFile(archived));
 }));
 
 // Recreates the flow (same id, switched off) from the kept snapshot, which

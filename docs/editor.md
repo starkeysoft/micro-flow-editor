@@ -25,7 +25,7 @@ The editor has two pages: the **flows page** (`/`) lists your flows, and the **c
 ## The Flows Page
 
 - **New flow** creates a flow with a single Manual Trigger called **Start**.
-- **Import** loads a JSON file made by **Export JSON** (see [Data Model: Export Format](data-model.md#export-format)). Imported flows start inactive.
+- **Import** loads a JSON file made by **Export JSON** (see [Data Model: Export Format](data-model.md#export-format)). Imported flows start inactive. If the file holds the flows its Subflow nodes run, you're asked whether to import them too (as new flows, with the Subflow nodes pointed at the copies) or to keep the Subflow nodes' flow ids (when those flows already exist here).
 - **Start from a template** creates a flow from one of the [bundled templates](examples/templates.md).
 - Each flow card shows its triggers, node count ("1 node", "5 nodes") and last execution. Its footer has the **Active** switch (see [Triggers](triggers.md#active-flows)), **Duplicate**, **Export JSON**, **Archive** (box icon, see [Archived Flows](#archived-flows)) and **Delete**. The switch is disabled until the flow has a Schedule or Webhook trigger.
 - A search box appears once there are more than four flows.
@@ -42,6 +42,8 @@ Archiving takes a flow out of the flow list without losing it. Archive a flow wi
 - deletes its other snapshots and its execution history.
 
 From the editor, pending autosave edits are sent first, and the editor returns to the flows page afterwards.
+
+If other flows run the flow with a [Subflow](nodes.md#subflow) node, archiving (and deleting) lists them and asks again, since they will fail until they're changed.
 
 Archived flows are listed in the **Archived** section at the bottom of the flows page (after the templates). It is collapsed by default and its heading shows how many there are. Each entry shows the flow's name, description, trigger badges, node count and **archived *time* by *user*** (the user only when sign-in was on). Its buttons:
 

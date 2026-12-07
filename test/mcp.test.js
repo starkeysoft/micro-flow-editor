@@ -182,6 +182,11 @@ test('subflows: check_flow compiles them, run_flow names their nodes', async () 
   assert.equal(result.status, 'success', result.error);
   assert.deepEqual(result.last_output, { n: 3, added: '3!' });
   assert.ok(result.nodes.some((n) => n.node_id === 'sub/add' && n.name === 'Run child › Add'));
+
+  // archive_flow refuses a flow others run, unless forced.
+  await assert.rejects(call(mcp, 'archive_flow', { flow_id: child.id }), /Parent/);
+  const archived = await call(mcp, 'archive_flow', { flow_id: child.id, force: true });
+  assert.equal(archived.id, child.id);
   await mcp.close();
 });
 

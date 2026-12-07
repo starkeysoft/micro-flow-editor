@@ -66,7 +66,7 @@ Tool results are JSON text. Problems an agent can fix (an unknown flow, an inval
 | `get_execution` | An execution's [result](#execution-results). `all_runs_of: <node id>` adds every recorded run of that node, with inputs. |
 | `list_executions` | A flow's latest runs (`limit`, default 20, at most 200). |
 | `stop_execution` | Stops a running execution. |
-| `archive_flow` | [Archives](editor.md#archived-flows) a flow, as in `POST /api/flows/:id/archive`. It can be unarchived in the editor. |
+| `archive_flow` | [Archives](editor.md#archived-flows) a flow, as in `POST /api/flows/:id/archive`. It can be unarchived in the editor. If other flows run it with a Subflow node, it's refused with their names unless `force` is `true`. |
 
 There is no tool that deletes a flow or a snapshot; archiving is as far as an agent goes.
 

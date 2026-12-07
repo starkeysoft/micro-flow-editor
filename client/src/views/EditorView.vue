@@ -236,7 +236,7 @@ import { Background } from '@vue-flow/background';
 import { Controls } from '@vue-flow/controls';
 import { MiniMap } from '@vue-flow/minimap';
 import { NODE_TYPES, outputsOf, hasInput, isTrigger, defaultSettings, recordNames } from '@shared/nodes.js';
-import { api } from '../lib/api.js';
+import { api, confirmCallers } from '../lib/api.js';
 import { toast } from '../lib/toast.js';
 import { fromGraph, toGraph, newId, edgeId, uniqueName, wouldCycle } from '../lib/graph.js';
 import { createHistory } from '../lib/history.js';
@@ -596,7 +596,10 @@ async function archiveFlow() {
   try {
     deleted = true; // no more autosaves for this flow
     clearTimeout(autosaveTimer);
-    await api.archiveFlow(props.id);
+    if (await confirmCallers((force) => api.archiveFlow(props.id, force), 'Archive it') === false) {
+      deleted = false;
+      return;
+    }
     toast(`Archived "${flowName.value}"`, 'good');
     router.push('/');
   } catch (e) {
@@ -610,7 +613,10 @@ async function deleteFlow() {
   try {
     deleted = true;
     clearTimeout(autosaveTimer);
-    await api.deleteFlow(props.id);
+    if (await confirmCallers((force) => api.deleteFlow(props.id, force), 'Delete it') === false) {
+      deleted = false;
+      return;
+    }
     savedJson.value = graphJson.value;
     savedMeta.value = metaJson.value;
     router.push('/');

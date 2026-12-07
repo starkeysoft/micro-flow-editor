@@ -31,7 +31,7 @@ Sign-in is optional and off by default (see [Server: Sign-in](server.md#sign-in)
 | `401` | Sign-in is on and there is no valid session: `{ "error": "sign in first", "auth_required": true }` (`"invalid API token"` for a bad bearer token). |
 | `403` | Sign-in is on and a state-changing request came from another site: `{ "error": "cross-site request refused" }`. |
 | `404` | Unknown flow, snapshot, archived flow, execution or route. |
-| `409` | Conflict: for example the only snapshot of an active flow, or unarchiving a flow whose id is in use. |
+| `409` | Conflict: for example the only snapshot of an active flow, unarchiving a flow whose id is in use, or archiving or deleting a flow other flows run (`callers`). |
 | `422` | The graph can't be compiled (`GraphError`): `{ error, node_id }`. |
 | `429` | The server is already running `MAX_CONCURRENT_RUNS` flows. |
 | `500` | Anything else. |
@@ -267,6 +267,12 @@ After saving, the flow's triggers are registered again from its latest snapshot 
 
 Stops the flow's running executions, drops its triggers, discards its pending autosave draft, and deletes the flow, all its executions and all its snapshots. `204`.
 
+**Flows other flows run.** If other flows run this one with a [Subflow](nodes.md#subflow) node (in their working copy or their latest snapshot), this answers `409` with the callers, unless `?force=1` is given. With force, those flows fail at their Subflow node until they're changed.
+
+```json
+{ "error": "Another flow runs this one with a Subflow node (\"Parent\"); they would fail. Pass force to go ahead anyway.", "callers": [{ "id": "…", "name": "Parent" }] }
+```
+
 ### POST /api/flows/:id/duplicate
 
 Copies the flow's autosaved working copy as `<name> (copy)`, inactive and without snapshots. `201` with the new full flow.
@@ -351,6 +357,12 @@ Archives a flow:
 3. In one transaction: copies the latest snapshot into `archived_flows`, then deletes the flow's executions, **all** its snapshots and the flow itself.
 4. Discards any cached autosave draft.
 
+**Flows other flows run.** If other flows run this one with a [Subflow](nodes.md#subflow) node (in their working copy or their latest snapshot), this answers (before step 1) `409` with the callers, unless `?force=1` is given. With force, those flows fail at their Subflow node until they're changed.
+
+```json
+{ "error": "Another flow runs this one with a Subflow node (\"Parent\"); they would fail. Pass force to go ahead anyway.", "callers": [{ "id": "…", "name": "Parent" }] }
+```
+
 `200` with the archived summary, or `404` for an unknown flow.
 
 ### GET /api/archive
@@ -380,12 +392,16 @@ Deletes an archived flow permanently. `204`, or `404`.
 Downloads the flow's autosaved working copy (not a snapshot; see [GET /api/snapshots/:id/export](#get-apisnapshotsidexport)) as an attachment named after the flow (`Weather-board.json`). See [Data Model: Export Format](data-model.md#export-format).
 
 ```json
-{ "format": "micro-flow-editor", "version": 1, "name": "…", "description": "…", "options": { "exit_on_error": true }, "graph": { … } }
+{ "format": "micro-flow-editor", "version": 1, "name": "…", "description": "…", "options": { "exit_on_error": true }, "graph": { … }, "subflows": { "<flow id>": { "name": "…", "description": "…", "options": { … }, "graph": { … } } } }
 ```
+
+`subflows` holds every flow its [Subflow](nodes.md#subflow) nodes run, recursively, at their latest snapshots. It's left out when there are none. Snapshot and archive exports include it too.
 
 ### POST /api/flows/import
 
-Creates a flow from an export. Only `graph` is required, and `format` and `version` aren't checked. The name defaults to `Imported flow`, and the flow starts inactive. `201` with the full flow, or `400` (`not a micro-flow-editor export: "graph" is missing`).
+Creates a flow from an export. Only `graph` is required, and `format` and `version` aren't checked. The name defaults to `Imported flow`, and the flow starts inactive. `201` with the full flow plus `imported_subflows` (`[{ id, name }]`), or `400` (`not a micro-flow-editor export: "graph" is missing`, or more than 100 subflows).
+
+When the export has `subflows`, each one is created as a new, inactive flow with a snapshot labelled `Imported` (what Subflow nodes run), and every Subflow node (in the imported flow and in those flows) that names one of them gets the new id. All flows are created in one transaction. Send `"import_subflows": false` to import only the flow and keep its Subflow nodes' ids, for flows that already exist on this server.
 
 ## Running
 

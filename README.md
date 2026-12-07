@@ -8,7 +8,7 @@ A visual, drag-and-drop builder for [`@ronaldroe/micro-flow`](https://www.npmjs.
 
 - **Canvas editor** - Drag nodes in from a palette, wire outputs to inputs, and edit each node in an inspector. Includes undo/redo, copy/paste, quick-add (drop a wire on empty canvas), insert-on-wire, tidy layout and a minimap.
 - **Compiles to micro-flow** - Every node maps to a micro-flow class. The drawer's **micro-flow** tab shows the compiled `Workflow` tree and its `serialize()` output.
-- **Subflows** - A Subflow node runs another flow as one step: its whole compiled `Workflow` becomes the callable of a `Step`, micro-flow's own composition. The other flow starts at its Subflow Trigger, runs its latest snapshot with its own data, and fails, retries and stops as one node.
+- **Subflows** - A Subflow node runs another flow as one step: its whole compiled `Workflow` becomes the callable of a `Step`, micro-flow's own composition. The other flow starts at its Subflow Trigger, runs its latest snapshot with its own data, and fails, retries and stops as one node. Exports carry the flows a flow calls, imports recreate them, and the runtime runs them.
 - **Live runs** - Nodes light up as they run. Wires show the path the run took. Every node keeps its input and output for each pass, and the drawer shows output cards and an event log.
 - **Triggers** - Manual, Schedule (every N minutes or cron), Webhook (`/webhook/<path>`, with a Respond node to shape the reply) and Subflow (run by another flow's Subflow node).
 - **Autosave and snapshots** - Every change is saved as you make it. **Save** keeps a snapshot you can restore, download or delete, and an active flow's webhooks and schedules run the latest snapshot, so half-finished edits never go live.

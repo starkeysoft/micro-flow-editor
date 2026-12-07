@@ -20,7 +20,12 @@ All notable changes to this project are documented here. Format loosely follows
   deeper than 8 are compile errors on the node. In the editor, the node picks its flow from a list
   (new `GET /api/flows/callable`), links to it, warns when that flow has unsaved changes, shows its
   name on the canvas, and its Data tab traces the other flow's node runs (`node_run` stream
-  messages for those nodes carry a `name`). The standalone runtime doesn't run Subflow nodes yet. See `docs/nodes.md#subflow` and
+  messages for those nodes carry a `name`). Exports include the flows Subflow nodes run
+  (`subflows`, at their latest snapshots); importing recreates them as new flows and rewrites the
+  Subflow nodes' ids (`import_subflows: false` keeps the ids). The runtime runs Subflow nodes
+  from the export's `subflows` or a new `flows` option. Archiving or deleting a flow other flows
+  run answers `409` with `callers` unless `?force=1` (the editor asks; MCP `archive_flow` has
+  `force`). See `docs/nodes.md#subflow` and
   `docs/compilation.md#subflows`.
 - **MCP endpoint for AI agents** at `/mcp` (Model Context Protocol, Streamable HTTP, stateless), so
   Claude Code, Claude Desktop or any MCP client can build and run flows. Tools: `get_node_types`

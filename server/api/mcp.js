@@ -24,7 +24,7 @@ import { runFlow, stopRun, preview, clip, BusyError } from '../engine/runner.js'
 import { GraphError } from '../engine/compile.js';
 import { flushAll } from '../drafts.js';
 import {
-  InputError, cleanGraph, cleanOptions, summary, lastExecution, full, load,
+  InputError, cleanGraph, cleanOptions, summary, lastExecution, full, load, assertNoCallers,
   createFlow, updateFlow, archiveFlow,
 } from './flows.js';
 
@@ -324,9 +324,16 @@ function buildServer(user) {
   server.registerTool('archive_flow', {
     title: 'Archive a flow',
     description: 'Takes a flow out of the flow list: switches its triggers off, keeps only its latest snapshot and deletes its other snapshots and its executions. People can unarchive it in the editor.',
-    inputSchema: { flow_id: flowId },
+    inputSchema: {
+      flow_id: flowId,
+      force: z.boolean().optional().describe('Archive even if other flows run this one with a Subflow node (they will then fail). Without it, that is refused and the callers are listed.'),
+    },
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-  }, tool(async ({ flow_id }) => archiveFlow(await load(flow_id), who)));
+  }, tool(async ({ flow_id, force = false }) => {
+    const flow = await load(flow_id);
+    await assertNoCallers(flow, force);
+    return archiveFlow(flow, who);
+  }));
 
   server.registerTool('run_flow', {
     title: 'Run a flow',

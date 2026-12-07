@@ -21,17 +21,44 @@ const subflowIds = (graph) => (graph?.nodes ?? [])
  * @returns {Promise<Map<string, object>>}
  */
 export async function resolveSubflows(graph, loadFlow) {
-  const found = new Map();
+  const walk = walker(graph);
+  for (let id = walk.next(); id !== null; id = walk.next()) walk.found(id, await loadFlow(id));
+  return walk.result;
+}
+
+/**
+ * The same with a synchronous loader, for the runtime, whose compileFlow()
+ * is synchronous (it's a published API) and gets its flows from a map.
+ */
+export function resolveSubflowsSync(graph, loadFlow) {
+  const walk = walker(graph);
+  for (let id = walk.next(); id !== null; id = walk.next()) walk.found(id, loadFlow(id));
+  return walk.result;
+}
+
+// Breadth-first over Subflow nodes; each flow is asked for once.
+function walker(graph) {
+  const result = new Map();
   const missing = new Set();
   const queue = subflowIds(graph);
-  while (queue.length) {
-    const id = queue.shift();
-    if (found.has(id) || missing.has(id)) continue;
-    if (found.size >= MAX_SUBFLOWS) throw new Error(`a run may use at most ${MAX_SUBFLOWS} different subflows`);
-    const flow = await loadFlow(id);
-    if (!flow) { missing.add(id); continue; }
-    found.set(id, flow);
-    queue.push(...subflowIds(flow.graph));
-  }
-  return found;
+  return {
+    result,
+    next() {
+      while (queue.length) {
+        const id = queue.shift();
+        if (result.has(id) || missing.has(id)) continue;
+        if (result.size >= MAX_SUBFLOWS) throw new Error(`a run may use at most ${MAX_SUBFLOWS} different subflows`);
+        return id;
+      }
+      return null;
+    },
+    found(id, flow) {
+      if (!flow) { missing.add(id); return; }
+      result.set(id, flow);
+      queue.push(...subflowIds(flow.graph));
+    },
+  };
 }
+
+/** Flow ids a graph's Subflow nodes call. */
+export { subflowIds };

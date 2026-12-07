@@ -122,7 +122,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
-import { api } from '../lib/api.js';
+import { api, confirmCallers } from '../lib/api.js';
 import { toast } from '../lib/toast.js';
 import { ago, statusTone } from '../lib/format.js';
 import { NODE_TYPES } from '@shared/nodes.js';
@@ -149,7 +149,7 @@ async function loadArchived() {
 async function archive(flow) {
   if (!confirm(`Archive "${flow.name}"?\n\nIt leaves the flow list and its triggers stop. Only its most recent snapshot is kept (edits that aren't in a snapshot are saved as one first); its other snapshots and its execution history are deleted. Unarchive brings it back from that snapshot.`)) return;
   try {
-    await api.archiveFlow(flow.id);
+    if (await confirmCallers((force) => api.archiveFlow(flow.id, force), 'Archive it') === false) return;
     flows.value = flows.value.filter((f) => f.id !== flow.id);
     await loadArchived();
     toast(`Archived "${flow.name}"`, 'good');
@@ -222,7 +222,7 @@ async function duplicate(flow) {
 async function remove(flow) {
   if (!confirm(`Delete "${flow.name}" and all of its executions?`)) return;
   try {
-    await api.deleteFlow(flow.id);
+    if (await confirmCallers((force) => api.deleteFlow(flow.id, force), 'Delete it') === false) return;
     flows.value = flows.value.filter((f) => f.id !== flow.id);
     toast('Flow deleted');
   } catch (e) {
@@ -247,7 +247,13 @@ async function importFile(event) {
   if (!file) return;
   try {
     const data = JSON.parse(await file.text());
+    const subflows = data && typeof data.subflows === 'object' ? Object.values(data.subflows) : [];
+    if (subflows.length) {
+      const names = subflows.map((f) => `• ${f?.name || 'Untitled flow'}`).join('\n');
+      data.import_subflows = confirm(`This file also holds the ${subflows.length === 1 ? 'flow' : `${subflows.length} flows`} its Subflow nodes run:\n\n${names}\n\nOK: import ${subflows.length === 1 ? 'it as a new flow' : 'them as new flows'} too, and point the Subflow nodes at the copies.\nCancel: import only this flow; its Subflow nodes keep their flow ids (choose this when those flows already exist here).`);
+    }
     const flow = await api.importFlow(data);
+    if (flow.imported_subflows?.length) toast(`Also imported ${flow.imported_subflows.map((f) => `"${f.name}"`).join(', ')}`, 'good', 6000);
     router.push(`/flows/${flow.id}`);
   } catch (e) {
     toast(`Import failed: ${e.message}`, 'bad', 6000);
