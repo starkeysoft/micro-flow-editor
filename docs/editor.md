@@ -96,7 +96,7 @@ Click a node to open the inspector on the right. You can rename the node in its 
 
 ### Parameters
 
-The node's own fields, with a short description at the top. Fields that hold JSON are checked as you type. A Webhook Trigger shows its full URL here. A Subflow node picks its flow from a list, with an **Open ↗** link and a warning when that flow has unsaved changes (Subflow nodes run its latest snapshot). The **Expressions** box lists the expression roots you can use. See [Node Reference](nodes.md) for every field.
+The node's own fields, with a short description at the top. Fields that hold JSON are checked as you type. A Webhook Trigger shows its full URL here. A Subflow node picks its flow from a list, with an **Open ↗** link and a warning when that flow has unsaved changes (Subflow nodes run its latest snapshot), and shows what that flow expects as input (its Subflow Trigger's description and test input, with **Use as input**). The **Expressions** box lists the expression roots you can use. See [Node Reference](nodes.md) for every field.
 
 ### Settings
 

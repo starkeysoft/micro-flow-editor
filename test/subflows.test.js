@@ -235,7 +235,7 @@ test('node_run messages for child nodes carry their name', async () => {
 });
 
 test('subflowTargets() says which flows a Subflow node can call', async () => {
-  const saved = await makeFlow('Target saved', [node('in', 'subflow_trigger')], []);
+  const saved = await makeFlow('Target saved', [node('in', 'subflow_trigger', { description: 'a customer', sample: '{"email":"a@b.c"}' })], []);
   await createSnapshot(saved, { label: 'v1' });
   const unsaved = await makeFlow('Target unsaved', [node('start', 'manual')], []);
   await createSnapshot(unsaved, { label: 'v1' });
@@ -246,8 +246,12 @@ test('subflowTargets() says which flows a Subflow node can call', async () => {
   const targets = Object.fromEntries((await subflowTargets()).map((t) => [t.id, t]));
   assert.deepEqual(
     { ...targets[saved.id] },
-    { id: saved.id, name: 'Target saved', callable: true, draft_callable: true, changed_since: false },
+    {
+      id: saved.id, name: 'Target saved', callable: true, draft_callable: true, changed_since: false,
+      input: { description: 'a customer', example: '{"email":"a@b.c"}' },
+    },
   );
+  assert.equal(targets[unsaved.id].input, null, 'only callable flows describe their input');
   assert.equal(targets[unsaved.id].callable, false, 'the saved version has no Subflow Trigger');
   assert.equal(targets[unsaved.id].draft_callable, true);
   assert.equal(targets[unsaved.id].changed_since, true);

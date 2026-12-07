@@ -47,6 +47,7 @@
               class="input"
               :class="{ invalid: field.kind === 'json' && jsonError(config[field.key]) }"
               :rows="field.kind === 'json' ? 6 : 4"
+              :placeholder="field.placeholder ?? ''"
               spellcheck="false"
             ></textarea>
 
@@ -111,6 +112,17 @@
             <p v-if="field.kind === 'json' && jsonError(config[field.key])" class="field-error">{{ jsonError(config[field.key]) }}</p>
           </div>
         </template>
+
+        <div v-if="node.data.type === 'subflow' && chosenFlow?.input" class="expects">
+          <span class="label">{{ chosenFlow.name }} expects</span>
+          <p v-if="chosenFlow.input.description" class="expects-text">{{ chosenFlow.input.description }}</p>
+          <p v-else class="field-hint">Its Subflow Trigger doesn't describe its input.</p>
+          <template v-if="hasExample">
+            <span class="label">Example (its test input)</span>
+            <pre class="expects-example mono">{{ chosenFlow.input.example }}</pre>
+            <button class="button ghost small" type="button" @click="config.input = chosenFlow.input.example">Use as input</button>
+          </template>
+        </div>
 
         <p v-if="node.data.type === 'webhook'" class="field-hint webhook-url">
           URL: <span class="mono">{{ webhookUrl }}</span><br />
@@ -242,6 +254,7 @@ const nameTaken = computed(() => props.names.includes(props.node.data.name));
 const run = computed(() => props.runs[runIndex.value] ?? {});
 const flowChoices = computed(() => props.targets.filter((f) => f.id !== props.flowId));
 const chosenFlow = computed(() => props.targets.find((f) => f.id === config.value.flow_id) ?? null);
+const hasExample = computed(() => !['', '{}'].includes((chosenFlow.value?.input?.example ?? '').trim()));
 
 // Child records of a Subflow node, in the order they first ran (object keys
 // keep insertion order). Names drop this node's own "Name › " prefix.
@@ -368,6 +381,10 @@ function removeCase(i) {
 .flow-pick { display: flex; gap: 6px; align-items: center; }
 .flow-pick .input { flex: 1; min-width: 0; }
 .field-warn { font-size: 0.72rem; color: var(--warn, #fbbf24); margin-top: 4px; line-height: 1.4; }
+
+.expects { margin-top: 0.4rem; padding: 0.6rem 0.7rem; border: 1px dashed var(--border-strong); border-radius: 8px; display: flex; flex-direction: column; gap: 0.35rem; align-items: flex-start; }
+.expects-text { font-size: 0.75rem; color: var(--muted); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.expects-example { font-size: 0.72rem; max-height: 10rem; overflow: auto; width: 100%; margin: 0; padding: 0.4rem 0.5rem; background: var(--bg); border-radius: 6px; }
 
 .trace { margin-top: 1.1rem; border-top: 1px solid var(--border); padding-top: 0.7rem; }
 .trace-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }

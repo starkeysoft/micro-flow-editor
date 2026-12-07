@@ -223,13 +223,15 @@ All flows, most recently updated first, as summaries. Writes every pending autos
 Every flow, by name, with what a [Subflow](nodes.md#subflow) node needs to know about it. The editor's Subflow picker uses it. Writes every pending autosave draft first. `200`:
 
 ```json
-[{ "id": "…", "name": "Enrich customer", "callable": true, "draft_callable": true, "changed_since": false }]
+[{ "id": "…", "name": "Enrich customer", "callable": true, "draft_callable": true, "changed_since": false,
+   "input": { "description": "{ email }: the customer to enrich", "example": "{ \"email\": \"ada@example.com\" }" } }]
 ```
 
 | Field | Meaning |
 |-------|---------|
 | `callable` | The version Subflow nodes run (the latest snapshot, or the flow itself if it has none) has exactly one Subflow Trigger. |
 | `draft_callable` | The working copy has exactly one Subflow Trigger, so saving a snapshot would make the flow callable. |
+| `input` | What that version's Subflow Trigger says it expects: `description` (its Expected input) and `example` (its test input, as text). `null` when the flow isn't callable. |
 | `changed_since` | The working copy differs from the latest snapshot (or there is no snapshot), so callers don't run what the editor shows. |
 
 ### POST /api/flows

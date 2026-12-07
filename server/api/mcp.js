@@ -49,7 +49,9 @@ Graph: { "nodes": [ { "id", "type", "name", "x", "y", "config", "settings" } ], 
   flow needs one "subflow_trigger", which outputs the subflow node's resolved "input"). The other flow runs
   its latest saved snapshot with its own data ($node inside it means its own nodes); the subflow node
   outputs its Respond body if one ran, else its last output. Records of its nodes are named
-  "Subflow › Node". Subflows can't form a cycle.
+  "Subflow › Node". Subflows can't form a cycle. A subflow_trigger's config.description says what input
+  its flow expects, and config.sample is an example: read them with get_flow before calling a flow, and
+  fill them in when you build one.
 - Loop, Repeat and Repeat While have two ports: "each" (the body, run per item) and "done" (gets the
   list of the body's results). If has "true"/"false"; Switch has "case-0".."case-N" plus "default".
 

@@ -207,9 +207,13 @@ export const NODE_TYPES = {
     title: 'Subflow Trigger', group: 'Triggers', icon: '⧉', kind: 'trigger', color: '#f59e0b',
     micro: 'Workflow + Step', inputs: false, outputs: ['main'],
     blurb: 'Lets other flows run this one with a Subflow node. Outputs what the calling Subflow node passes in; Run in the editor uses the test input. A flow can have one.',
-    defaults: { sample: '{}' },
-    fields: [{ key: 'sample', label: 'Test input (used by Run)', kind: 'json' }],
-    summary: () => 'run by a Subflow node',
+    defaults: { description: '', sample: '{}' },
+    fields: [
+      // Shown in the calling Subflow node's inspector, with the test input as an example.
+      { key: 'description', label: 'Expected input (shown to callers)', kind: 'textarea', placeholder: 'e.g. { email, name }: the customer to enrich' },
+      { key: 'sample', label: 'Test input (used by Run; callers see it as an example)', kind: 'json' },
+    ],
+    summary: (c) => (c.description ? trim(c.description) : 'run by a Subflow node'),
   },
 
   // ── Data ──

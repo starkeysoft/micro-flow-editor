@@ -46,7 +46,7 @@ Fires when you press Run. Its output is its **Output JSON**. Executions started 
 
 ## Subflow Trigger
 
-Fires when another flow's [Subflow](nodes.md#subflow) node runs this flow, and outputs that node's resolved Input. The run is part of the calling flow's execution (mode and execution id are the caller's), so it doesn't appear in this flow's executions. It runs this flow's latest snapshot, whether or not this flow is active. Pressing Run in this flow's editor fires it with its **Test input** instead.
+Fires when another flow's [Subflow](nodes.md#subflow) node runs this flow, and outputs that node's resolved Input. The run is part of the calling flow's execution (mode and execution id are the caller's), so it doesn't appear in this flow's executions. It runs this flow's latest snapshot, whether or not this flow is active. Pressing Run in this flow's editor fires it with its **Test input** instead. Its optional **Expected input** text, with the test input as an example, is shown to whoever picks this flow in a Subflow node.
 
 ## Schedule Trigger
 

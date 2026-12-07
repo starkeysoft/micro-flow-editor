@@ -25,7 +25,8 @@ All notable changes to this project are documented here. Format loosely follows
   Subflow nodes' ids (`import_subflows: false` keeps the ids). The runtime runs Subflow nodes
   from the export's `subflows` or a new `flows` option. Archiving or deleting a flow other flows
   run answers `409` with `callers` unless `?force=1` (the editor asks; MCP `archive_flow` has
-  `force`). See `docs/nodes.md#subflow` and
+  `force`). The Subflow Trigger has an optional **Expected input** description; a calling Subflow
+  node's inspector shows it with the trigger's test input as an example (**Use as input**). See `docs/nodes.md#subflow` and
   `docs/compilation.md#subflows`.
 - **MCP endpoint for AI agents** at `/mcp` (Model Context Protocol, Streamable HTTP, stateless), so
   Claude Code, Claude Desktop or any MCP client can build and run flows. Tools: `get_node_types`

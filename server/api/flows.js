@@ -165,7 +165,9 @@ router.get('/flows', handle(async (req, res) => {
 // version Subflow nodes run (the latest snapshot, see liveVersion()) has
 // exactly one Subflow Trigger. draft_callable: the working copy has one, so
 // saving would make it callable. changed_since: the working copy differs from
-// that snapshot, so a parent would not run what the editor shows.
+// that snapshot, so a parent would not run what the editor shows. input: what
+// the callable version's Subflow Trigger says it expects ({ description,
+// example }; example is its test input), or null when it isn't callable.
 export async function subflowTargets() {
   await flushAll().catch((error) => console.error(`Autosave flush failed: ${error.message}`));
   const flows = await Flow.findAll({ order: [['name', 'ASC']] });
@@ -173,10 +175,13 @@ export async function subflowTargets() {
   return Promise.all(flows.map(async (flow) => {
     const latest = await latestSnapshot(flow.id);
     const live = latest ? latest.graph : flow.graph;
+    const callable = triggers(live) === 1;
+    const trigger = callable ? live.nodes.find((n) => n.type === 'subflow_trigger') : null;
     return {
       id: flow.id,
       name: flow.name,
-      callable: triggers(live) === 1,
+      callable,
+      input: trigger ? { description: String(trigger.config?.description ?? ''), example: String(trigger.config?.sample ?? '') } : null,
       draft_callable: triggers(flow.graph) === 1,
       changed_since: await hasUnsnapshottedChanges(flow),
     };
