@@ -110,6 +110,34 @@ test('respond node and preview', async () => {
   assert.equal(tree.steps.length, 2);
 });
 
+test('preview serialized: root state only, nested workflows without state', async () => {
+  const nodes = [
+    node('start', 'manual', { json: '{"x":2}' }),
+    node('big?', 'if', { path: 'x', op: '>', value: '1' }),
+    node('yes', 'set', { assignments: 'big = yes' }),
+    node('each', 'repeat', { times: 2 }),
+    node('inner', 'set', {}),
+  ];
+  const edges = [
+    edge('start', 'main', 'big?'), edge('big?', 'true', 'yes'), edge('yes', 'main', 'each'),
+    edge('each', 'each', 'inner'),
+  ];
+  const flow = await Flow.create({ name: 's', graph: cleanGraph({ nodes, edges }) });
+  const { serialized } = await preview(flow, flow.graph);
+  // micro-flow 4.2 serializes instance state; the compiler keeps none, and the framework's own
+  // `workflow` key (the live Workflow, which would be circular) is never included.
+  assert.deepEqual(serialized.state, {});
+  assert.doesNotThrow(() => JSON.stringify(serialized));
+  const nested = [];
+  (function walk(value) {
+    if (!value || typeof value !== 'object') return;
+    if (value.type === 'workflow' && value.value?.steps) nested.push(value.value);
+    for (const child of Object.values(value)) walk(child);
+  })(serialized.steps);
+  assert.ok(nested.length >= 2, 'the If branch and loop body are nested workflows');
+  for (const wf of nested) assert.equal('state' in wf, false, `${wf.name} has no state of its own`);
+});
+
 test('cycles are rejected', async () => {
   const graph = cleanGraph({
     nodes: [node('start', 'manual'), node('a', 'set'), node('b', 'set')],

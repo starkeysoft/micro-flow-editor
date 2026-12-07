@@ -62,7 +62,7 @@
   "homepage": "https://github.com/starkeysoft/micro-flow-editor#readme",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@ronaldroe/micro-flow": "^4.1.0",
+    "@ronaldroe/micro-flow": "^4.2.0",
     "express": "^5.2.1",
     "node-schedule": "^2.1.1",
     "sequelize": "^6.37.8",
