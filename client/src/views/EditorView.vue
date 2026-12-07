@@ -121,6 +121,10 @@
         mode="dock"
         :node="selectedNode"
         :runs="nodeRuns[selectedNode.id] ?? []"
+        :all-runs="nodeRuns"
+        :record-names="recordNameMap"
+        :targets="subflowTargets"
+        :flow-id="props.id"
         :names="otherNames"
         :viewing="Boolean(viewing)"
         :initial-tab="inspectorTab"
@@ -173,6 +177,10 @@
             mode="sheet"
             :node="selectedNode"
             :runs="nodeRuns[selectedNode.id] ?? []"
+            :all-runs="nodeRuns"
+            :record-names="recordNameMap"
+            :targets="subflowTargets"
+            :flow-id="props.id"
             :names="otherNames"
             :viewing="Boolean(viewing)"
             :initial-tab="inspectorTab"
@@ -227,7 +235,7 @@ import { VueFlow, useVueFlow } from '@vue-flow/core';
 import { Background } from '@vue-flow/background';
 import { Controls } from '@vue-flow/controls';
 import { MiniMap } from '@vue-flow/minimap';
-import { NODE_TYPES, outputsOf, hasInput, isTrigger, defaultSettings } from '@shared/nodes.js';
+import { NODE_TYPES, outputsOf, hasInput, isTrigger, defaultSettings, recordNames } from '@shared/nodes.js';
 import { api } from '../lib/api.js';
 import { toast } from '../lib/toast.js';
 import { fromGraph, toGraph, newId, edgeId, uniqueName, wouldCycle } from '../lib/graph.js';
@@ -322,6 +330,26 @@ const previewState = reactive({ loading: false, error: '', tree: null, serialize
 const status = reactive({ badge: '—', step: '—', detail: 'idle', state: 'idle', runs: 0, steps: 0 });
 
 provide('runState', runState);
+// Flows a Subflow node can call (GET /api/flows/callable): the inspector's
+// picker and the canvas summary's flow names. Reloaded when a Subflow node is
+// selected, since other flows change in other tabs.
+const subflowTargets = ref([]);
+const flowNames = computed(() => Object.fromEntries(subflowTargets.value.map((f) => [f.id, f.name])));
+provide('flowNames', flowNames);
+async function loadSubflowTargets() {
+  try {
+    subflowTargets.value = await api.subflowTargets();
+  } catch { /* the picker falls back to the stored id */ }
+}
+watch(() => selectedNode.value?.data.type === 'subflow' && selectedNode.value.id, (id) => {
+  if (id) loadSubflowTargets();
+});
+
+// Names of records that aren't on the canvas: a Subflow's child nodes, keyed
+// "<subflow node id>/<child node id>" (from node_run messages, or from
+// recordNames() of an opened execution's graph).
+const recordNameMap = reactive({});
+
 provide('nodeActions', markRaw({
   runFrom: (id) => run(id),
   removeEdge: (id) => removeEdges([id]),
@@ -907,6 +935,7 @@ function duplicateNodes(list) {
 function resetRunState() {
   for (const key of Object.keys(runState)) delete runState[key];
   for (const key of Object.keys(nodeRuns)) delete nodeRuns[key];
+  for (const key of Object.keys(recordNameMap)) delete recordNameMap[key];
   outputs.value = [];
   log.value = [];
 }
@@ -919,7 +948,7 @@ function applyNodeRun(node_id, entry) {
 
 function describeNode(node_id) {
   const node = findNode(node_id);
-  if (!node) return { name: node_id, micro: 'Step' };
+  if (!node) return { name: recordNameMap[node_id] ?? node_id, micro: 'Step' };
   return { name: node.data.name, micro: NODE_TYPES[node.data.type]?.micro ?? 'Step' };
 }
 
@@ -1024,6 +1053,7 @@ function handleMessage(msg) {
   } else if (msg.type === 'node_done') {
     if (runState[msg.node_id]) runState[msg.node_id].running = false;
   } else if (msg.type === 'node_run') {
+    if (msg.name) recordNameMap[msg.node_id] = msg.name;
     applyNodeRun(msg.node_id, msg.entry);
     if (msg.entry.status !== 'retrying') status.steps++;
     const { name, micro } = describeNode(msg.node_id);
@@ -1085,13 +1115,17 @@ async function openExecution(id) {
     const execution = await api.getExecution(id);
     resetRunState();
     viewing.value = { id: execution.id, mode: execution.mode, started_at: execution.started_at, status: execution.status };
+    for (const [node_id, name] of recordNames(execution.graph)) {
+      if (node_id.includes('/')) recordNameMap[node_id] = name;
+    }
     for (const [node_id, entries] of Object.entries(execution.node_runs)) {
       for (const entry of entries) applyNodeRun(node_id, entry);
     }
     log.value = execution.log;
     outputs.value = execution.outputs;
     Object.assign(status, { badge: 'Workflow', step: execution.mode, detail: execution.status, state: execution.status });
-    const missing = Object.keys(execution.node_runs).filter((nid) => !findNode(nid)).length;
+    // Prefixed ids are a Subflow's child nodes; they were never on this canvas.
+    const missing = Object.keys(execution.node_runs).filter((nid) => !nid.includes('/') && !findNode(nid)).length;
     if (missing) toast(`${missing} node(s) from this execution are no longer in the flow.`, 'warn');
   } catch (e) {
     toast(e.message, 'bad');
@@ -1216,6 +1250,7 @@ onBeforeRouteLeave(async () => deleted || (await flushAutosave()) || confirm('Yo
 
 onMounted(async () => {
   await load();
+  if (nodes.value.some((n) => n.data.type === 'subflow')) loadSubflowTargets();
   loadExecutions();
   loadSnapshots();
   connectStream();

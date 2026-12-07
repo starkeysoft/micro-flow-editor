@@ -218,6 +218,20 @@ A **token** object is `{ "id": "…", "name": "Claude Code", "hint": "mfe_AbCdEf
 
 All flows, most recently updated first, as summaries. Writes every pending autosave draft first (a failure there is logged, and the list is still returned). `200`.
 
+### GET /api/flows/callable
+
+Every flow, by name, with what a [Subflow](nodes.md#subflow) node needs to know about it. The editor's Subflow picker uses it. Writes every pending autosave draft first. `200`:
+
+```json
+[{ "id": "…", "name": "Enrich customer", "callable": true, "draft_callable": true, "changed_since": false }]
+```
+
+| Field | Meaning |
+|-------|---------|
+| `callable` | The version Subflow nodes run (the latest snapshot, or the flow itself if it has none) has exactly one Subflow Trigger. |
+| `draft_callable` | The working copy has exactly one Subflow Trigger, so saving a snapshot would make the flow callable. |
+| `changed_since` | The working copy differs from the latest snapshot (or there is no snapshot), so callers don't run what the editor shows. |
+
 ### POST /api/flows
 
 Creates a flow. Every field is optional.
@@ -459,7 +473,7 @@ The stream sends `retry: 3000` first, then a `{ "type": "hello" }` message, then
 | `hello` | | On connect. |
 | `execution_started` | `execution: { id, flow_id, mode, status: 'running', started_at }`, `trigger_id` | A run starts. |
 | `node_running` | `node_id` | A node's step starts (each attempt, each pass). |
-| `node_run` | `node_id`, `entry` (a [node run](data-model.md#node-runs)), `count` (the node's entries so far) | A node finished, failed, is retrying or was skipped. |
+| `node_run` | `node_id`, `entry` (a [node run](data-model.md#node-runs)), `count` (the node's entries so far), and `name` for nodes inside a [Subflow](nodes.md#subflow) (ids like `<subflow node id>/<node id>`, which aren't on the canvas) | A node finished, failed, is retrying or was skipped. |
 | `node_done` | `node_id` | A node's step completed or failed. |
 | `output` | `card: { title, image, text, tone, at }` | An Output Card ran. |
 | `log` | `entry` (a [log entry](data-model.md#log-entries)) | Something was logged. |

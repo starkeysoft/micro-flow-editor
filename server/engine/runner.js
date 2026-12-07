@@ -123,8 +123,9 @@ async function startRun({ flow, graph, mode, trigger_id, trigger_payload, option
       // Past the cap, the newest entry replaces the last one.
       if (list.length < MAX_RUNS_PER_NODE) list.push(full);
       else list[list.length - 1] = full;
-      publish(run, { type: 'node_run', node_id, entry: full, count: list.length });
       const name = nodeName(run, node_id);
+      // Subflow records (prefixed ids) aren't on the editor's canvas, so they carry their name.
+      publish(run, { type: 'node_run', node_id, entry: full, count: list.length, ...(node_id.includes('/') ? { name } : {}) });
       if (entry.status === 'error') addLog(run, { event: 'step_failed', node_id, level: 'error', text: `${name}: ${entry.error}` });
       else if (entry.status === 'retrying') addLog(run, { event: 'step_failed', node_id, level: 'warn', text: `${name}: ${entry.error} (will retry)` });
       else if (entry.status === 'skipped') addLog(run, { event: 'workflow_step_skipped', node_id, text: `${name}: ${entry.note}` });

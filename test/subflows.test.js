@@ -6,8 +6,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
 const { initDatabase, sequelize, Flow, Execution } = await import('../server/db.js');
-const { runFlow, preview, stopRun } = await import('../server/engine/runner.js');
-const { cleanGraph } = await import('../server/api/flows.js');
+const { runFlow, preview, stopRun, bus } = await import('../server/engine/runner.js');
+const { cleanGraph, subflowTargets } = await import('../server/api/flows.js');
 const { createSnapshot } = await import('../server/drafts.js');
 const { GraphError } = await import('../server/engine/compile.js');
 const { recordNames } = await import('../shared/nodes.js');
@@ -211,4 +211,46 @@ test('run on its own, a Subflow Trigger outputs its test input', async () => {
   const { result, execution } = await run(child);
   assert.equal(result.status, 'success', result.error);
   assert.deepEqual(last(execution, 'x').output, { test: true, y: 2 });
+});
+
+test('node_run messages for child nodes carry their name', async () => {
+  const child = await makeFlow('Named child', [
+    node('in', 'subflow_trigger'),
+    node('add', 'set', { assignments: 'x = 1' }),
+  ], [edge('in', 'main', 'add')]);
+  const parent = await makeFlow('Named parent', [
+    node('start', 'manual'),
+    node('sub', 'subflow', { flow_id: child.id }),
+  ], [edge('start', 'main', 'sub')]);
+  const messages = [];
+  const listen = (m) => { if (m.type === 'node_run') messages.push(m); };
+  bus.on(`flow:${parent.id}`, listen);
+  try {
+    await run(parent);
+  } finally {
+    bus.off(`flow:${parent.id}`, listen);
+  }
+  assert.equal(messages.find((m) => m.node_id === 'sub/add')?.name, 'sub › add');
+  assert.equal(messages.find((m) => m.node_id === 'sub')?.name, undefined, 'canvas nodes need no name');
+});
+
+test('subflowTargets() says which flows a Subflow node can call', async () => {
+  const saved = await makeFlow('Target saved', [node('in', 'subflow_trigger')], []);
+  await createSnapshot(saved, { label: 'v1' });
+  const unsaved = await makeFlow('Target unsaved', [node('start', 'manual')], []);
+  await createSnapshot(unsaved, { label: 'v1' });
+  await unsaved.update({ graph: cleanGraph({ nodes: [node('in', 'subflow_trigger')], edges: [] }) });
+  const plain = await makeFlow('Target plain', [node('start', 'manual')], []);
+  await createSnapshot(plain, { label: 'v1' });
+
+  const targets = Object.fromEntries((await subflowTargets()).map((t) => [t.id, t]));
+  assert.deepEqual(
+    { ...targets[saved.id] },
+    { id: saved.id, name: 'Target saved', callable: true, draft_callable: true, changed_since: false },
+  );
+  assert.equal(targets[unsaved.id].callable, false, 'the saved version has no Subflow Trigger');
+  assert.equal(targets[unsaved.id].draft_callable, true);
+  assert.equal(targets[unsaved.id].changed_since, true);
+  assert.equal(targets[plain.id].callable, false);
+  assert.equal(targets[plain.id].draft_callable, false);
 });

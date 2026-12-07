@@ -155,6 +155,32 @@ router.get('/flows', handle(async (req, res) => {
   res.json(flows.map((f, i) => summary(f, lasts[i])));
 }));
 
+// Flows a Subflow node can call, for the editor's picker. callable: the
+// version Subflow nodes run (the latest snapshot, see liveVersion()) has
+// exactly one Subflow Trigger. draft_callable: the working copy has one, so
+// saving would make it callable. changed_since: the working copy differs from
+// that snapshot, so a parent would not run what the editor shows.
+export async function subflowTargets() {
+  await flushAll().catch((error) => console.error(`Autosave flush failed: ${error.message}`));
+  const flows = await Flow.findAll({ order: [['name', 'ASC']] });
+  const triggers = (graph) => (graph?.nodes ?? []).filter((n) => n.type === 'subflow_trigger').length;
+  return Promise.all(flows.map(async (flow) => {
+    const latest = await latestSnapshot(flow.id);
+    const live = latest ? latest.graph : flow.graph;
+    return {
+      id: flow.id,
+      name: flow.name,
+      callable: triggers(live) === 1,
+      draft_callable: triggers(flow.graph) === 1,
+      changed_since: await hasUnsnapshottedChanges(flow),
+    };
+  }));
+}
+
+router.get('/flows/callable', handle(async (req, res) => {
+  res.json(await subflowTargets());
+}));
+
 // Creates a flow (switched off). Without a graph it gets one Manual Trigger.
 export async function createFlow(body = {}) {
   const graph = body.graph ? cleanGraph(body.graph) : {

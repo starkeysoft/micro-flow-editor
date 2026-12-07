@@ -94,7 +94,7 @@ Click a node to open the inspector on the right. You can rename the node in its 
 
 ### Parameters
 
-The node's own fields, with a short description at the top. Fields that hold JSON are checked as you type. A Webhook Trigger shows its full URL here. The **Expressions** box lists the expression roots you can use. See [Node Reference](nodes.md) for every field.
+The node's own fields, with a short description at the top. Fields that hold JSON are checked as you type. A Webhook Trigger shows its full URL here. A Subflow node picks its flow from a list, with an **Open ↗** link and a warning when that flow has unsaved changes (Subflow nodes run its latest snapshot). The **Expressions** box lists the expression roots you can use. See [Node Reference](nodes.md) for every field.
 
 ### Settings
 
@@ -108,6 +108,8 @@ The Wait node has no retries or timeout settings, only notes.
 ### Data
 
 After a run, the Data tab shows what the node did on each pass: **Run N of M** with arrows to step through passes, the status (`success`, `error`, `retrying`, `skipped`), the time it took, the attempt number, the branch taken (for If and Switch), any error, and the node's **Input** and **Output** as JSON. Clicking a node that has run data opens this tab directly.
+
+For a [Subflow](nodes.md#subflow) node, **Inside the subflow** lists every node of the other flow that ran, in the order they first ran (nested subflows indented), each with its last status, run count and time. Expand one to see its last error, input and output. The canvas shows the Subflow node's name for the other flow (`runs Enrich customer`).
 
 ## Running a Flow
 
@@ -140,7 +142,7 @@ The drawer at the bottom has five tabs. Click a tab to open it, and click ▾ / 
 
 Click an execution in the **Executions** tab. Its node data, log and output cards load onto the canvas, and a **viewing … run** badge appears in the drawer bar. New runs don't replace what you are viewing. Click **✕** on the badge to go back to the live view.
 
-Execution data is shown on the canvas as it is now. If nodes have been removed since that run, a message says how many are missing.
+Execution data is shown on the canvas as it is now. If nodes have been removed since that run, a message says how many are missing. A Subflow node's trace is named from the versions of the other flows that ran, which the execution keeps.
 
 ## Saving and Snapshots
 

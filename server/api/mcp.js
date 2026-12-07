@@ -70,6 +70,7 @@ function describeField(f) {
   if (f.options) field.options = f.options.map(([value, label]) => ({ value, label }));
   if (f.kind === 'operator') field.options = 'see operators';
   if (f.kind === 'cases') field.format = '[{ "op": "<operator>", "value": "<text>" }, …]';
+  if (f.kind === 'flow') field.format = 'the id of another flow (from list_flows) whose latest snapshot has one Subflow Trigger';
   // show() is a one-line arrow function of config; its source says when the field applies.
   if (f.show) field.only_when = f.show.toString();
   return field;

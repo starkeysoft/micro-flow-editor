@@ -24,6 +24,7 @@ export const api = {
   meta: () => request('GET', '/api/meta'),
   listFlows: () => request('GET', '/api/flows'),
   createFlow: (body) => request('POST', '/api/flows', body),
+  subflowTargets: () => request('GET', '/api/flows/callable'),
   getFlow: (id) => request('GET', `/api/flows/${id}`),
   updateFlow: (id, body) => request('PUT', `/api/flows/${id}`, body),
   deleteFlow: (id) => request('DELETE', `/api/flows/${id}`),

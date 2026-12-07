@@ -17,8 +17,10 @@ All notable changes to this project are documented here. Format loosely follows
   still applies inside it. Its node runs, Output cards and Log lines are recorded in the calling
   run under ids like `<subflow node id>/<node id>`; the execution's `graph` keeps the version of
   each flow that ran (`subflows`). Missing flows, a missing Subflow Trigger, cycles and nesting
-  deeper than 8 are compile errors on the node. The node takes a flow id for now; the standalone
-  runtime doesn't run Subflow nodes yet. See `docs/nodes.md#subflow` and
+  deeper than 8 are compile errors on the node. In the editor, the node picks its flow from a list
+  (new `GET /api/flows/callable`), links to it, warns when that flow has unsaved changes, shows its
+  name on the canvas, and its Data tab traces the other flow's node runs (`node_run` stream
+  messages for those nodes carry a `name`). The standalone runtime doesn't run Subflow nodes yet. See `docs/nodes.md#subflow` and
   `docs/compilation.md#subflows`.
 - **MCP endpoint for AI agents** at `/mcp` (Model Context Protocol, Streamable HTTP, stateless), so
   Claude Code, Claude Desktop or any MCP client can build and run flows. Tools: `get_node_types`
