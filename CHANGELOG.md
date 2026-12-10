@@ -6,6 +6,14 @@ All notable changes to this project are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Changed
+
+- Requires `@ronaldroe/micro-flow` **4.2.0** (was 4.1.0). micro-flow 4.2 serializes a workflow's
+  instance state, so the root workflow's `prepareForSerialization()` (the editor's **serialize()**
+  view, `POST /api/flows/:id/preview`'s `serialized`, the runtime's `compiled.workflow.serialize()`)
+  now has `state: {}`; nested `Workflow`s leave it out. Runs are unchanged: the compiler keeps no
+  micro-flow state.
+
 ### Added
 
 - **Subflows.** A new **Subflow** node (Flow group) runs another flow as one step, using

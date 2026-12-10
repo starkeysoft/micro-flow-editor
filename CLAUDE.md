@@ -8,7 +8,7 @@ Micro-Flow Editor (`@ronaldroe/micro-flow-editor` on npm) is a visual, n8n-style
 
 > **Terminology:** say "logic flow" (or "flow") for what users build. Reserve "workflow" / `Workflow` for the micro-flow class.
 
-Built on `@ronaldroe/micro-flow` **4.x**. Requires **Node.js 24+** (micro-flow 4 requires it too): micro-flow's events need a global `CustomEvent`, and `sqlite3` 6 needs Node 20+ and glibc 2.38 (hence the `node:24-trixie-slim` image).
+Built on `@ronaldroe/micro-flow` **4.x** (currently `^4.2.0`). Requires **Node.js 24+** (micro-flow 4 requires it too): micro-flow's events need a global `CustomEvent`, and `sqlite3` 6 needs Node 20+ and glibc 2.38 (hence the `node:24-trixie-slim` image).
 
 ## Commands
 

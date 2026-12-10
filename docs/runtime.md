@@ -161,7 +161,7 @@ One entry per time a node ran (several in loops, and one per retry):
 
 Each step has `name`, `class` (the micro-flow class name), `node_id` (`null` for [hidden steps](compilation.md#hidden-steps) and fan-out branch steps; a loop node's id appears on both its group `Step` and its `LoopStep`), `detail` (the `loop_type`, `flow_control_type` or delay, when there is one) and `children` (the nested `Workflow`s, each with a `label`).
 
-To get micro-flow's own serialized form, call it on the workflow: `compiled.workflow.serialize()` or `compiled.workflow.prepareForSerialization()`. The node callables are closures over the run, so a serialized flow can be inspected but not hydrated and run again. Keep the export JSON and call `compileFlow()` instead.
+To get micro-flow's own serialized form, call it on the workflow: `compiled.workflow.serialize()` or `compiled.workflow.prepareForSerialization()`. The node callables are closures over the run, so a serialized flow can be inspected but not hydrated and run again. Since micro-flow 4.2 the root workflow's serialized form also has `state`; the compiler keeps nothing in micro-flow state (run data lives in its own context), so it is `{}`, and nested `Workflow`s have no `state` of their own. Keep the export JSON and call `compileFlow()` instead.
 
 ## Listening to micro-flow Events
 
@@ -265,10 +265,10 @@ The runtime imports `Workflow`, `Step` and the other classes from `@ronaldroe/mi
 npm ls @ronaldroe/micro-flow
 ```
 
-It should show a single version, deduplicated. `@ronaldroe/micro-flow` (`^4.0.0`) is a regular dependency of the editor:
+It should show a single version, deduplicated. `@ronaldroe/micro-flow` (`^4.2.0`) is a regular dependency of the editor:
 
 - If your app doesn't install micro-flow itself, npm installs it as the editor's dependency, and `import ... from '@ronaldroe/micro-flow'` in your app resolves to that same copy.
-- If your app does install it, use a compatible version (4.0.0 or a later 4.x). npm then keeps one shared copy.
+- If your app does install it, use a compatible version (4.2.0 or a later 4.x). npm then keeps one shared copy.
 - An incompatible version gives you two copies, and listeners on your `Workflow.events` won't see the flow's events.
 
 ## Other Exports

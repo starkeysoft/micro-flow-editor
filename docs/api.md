@@ -436,7 +436,7 @@ Compiles without running, for the editor's micro-flow tab. The flows its Subflow
 }
 ```
 
-`tree` is described in [Runtime: The Tree](runtime.md#the-tree). `serialized` is the root workflow's `prepareForSerialization()` output. `422` for a graph that won't compile.
+`tree` is described in [Runtime: The Tree](runtime.md#the-tree). `serialized` is the root workflow's `prepareForSerialization()` output (its `state` is always `{}`: the compiler keeps no micro-flow state). `422` for a graph that won't compile.
 
 ### GET /api/runs
 
