@@ -90,8 +90,8 @@ Table `executions`, one row per run:
 | `status` | string | `running`, `success`, `error` or `stopped`. |
 | `started_at`, `finished_at` | date | `finished_at` is `null` while running. |
 | `error` | text | The error message, or `null`. |
-| `graph` | JSON | The graph that ran, so old executions still make sense after the flow changes. For webhook and schedule runs that is the latest snapshot's graph (or the flow row's, when it has no snapshot). |
-| `node_runs` | JSON | `{ [node_id]: [node run, …] }`. See [Node Runs](#node-runs). |
+| `graph` | JSON | The graph that ran, so old executions still make sense after the flow changes. For webhook and schedule runs that is the latest snapshot's graph (or the flow row's, when it has no snapshot). When the graph has Subflow nodes it also holds `subflows`: `{ [flow_id]: { name, snapshot_id, graph } }`, the version of each flow they ran. |
+| `node_runs` | JSON | `{ [node_id]: [node run, …] }`, including the nodes of the flows its Subflow nodes ran. See [Node Runs](#node-runs). |
 | `log` | JSON | `[log entry, …]`. See [Log Entries](#log-entries). |
 | `outputs` | JSON | `[card, …]`. See [Output Cards](#output-cards). |
 | `createdAt`, `updatedAt` | date | Set by Sequelize. |
@@ -176,7 +176,7 @@ Table `api_tokens`, tokens for scripts and [MCP clients](mcp.md#sign-in-and-api-
 | Field | Description |
 |-------|-------------|
 | `id` | Unique in the graph, up to 64 characters. The editor makes ids like `n` + 12 hex digits. |
-| `type` | A key of `NODE_TYPES` (see [Node Reference](nodes.md)): `manual`, `schedule`, `webhook`, `http`, `set`, `transform`, `random`, `if`, `switch`, `stop`, `skip`, `loop`, `repeat`, `while`, `wait`, `chaos`, `output`, `log`, `respond`. |
+| `type` | A key of `NODE_TYPES` (see [Node Reference](nodes.md)): `manual`, `schedule`, `webhook`, `subflow_trigger`, `http`, `set`, `transform`, `random`, `if`, `switch`, `stop`, `skip`, `loop`, `repeat`, `while`, `subflow`, `wait`, `chaos`, `output`, `log`, `respond`. |
 | `name` | Unique in the graph, up to 100 characters. Expressions use it (`$node["Name"]`). |
 | `x`, `y` | Canvas position. |
 | `config` | The node's fields. Keys are listed in the [Node Reference](nodes.md). Missing keys are filled with the type's defaults. |
@@ -207,9 +207,12 @@ Optional. The editor sends its pan and zoom here with every autosave, so a flow 
   "name": "Webhook echo API",
   "description": "A tiny HTTP endpoint: …",
   "options": { "exit_on_error": true },
-  "graph": { "nodes": [ … ], "edges": [ … ], "viewport": { … } }
+  "graph": { "nodes": [ … ], "edges": [ … ], "viewport": { … } },
+  "subflows": { "<flow id>": { "name": "…", "description": "…", "options": { … }, "graph": { … } } }
 }
 ```
+
+`subflows` is there only when the flow has [Subflow](nodes.md#subflow) nodes: every flow they run (recursively), at its latest snapshot, keyed by its id on the server it came from. Importing can recreate them with new ids (see [POST /api/flows/import](api.md#post-apiflowsimport)), and the runtime runs them from this map.
 
 Import it on the flows page (or with `POST /api/flows/import`), or run it with the [runtime](runtime.md). Exports contain no executions and no active state.
 
@@ -239,6 +242,8 @@ Each node has a list of entries, one per time it ran:
 | `attempt` | action nodes | `0` for the first attempt, then 1, 2, … for retries. |
 | `branch` | If, Switch | The branch taken: `true` or `false` for If; `case-N` for a Switch case. `default` when no case matched. Recorded per pass, so an If or Switch inside a loop shows each pass's branch. |
 | `note` | skipped nodes, loops | Why it was skipped (`no input: an earlier node failed`, `skipped by Skip Next If`), or `N passes`. |
+
+**Subflows.** The nodes of a flow run by a [Subflow](nodes.md#subflow) node are keyed `<subflow node id>/<node id>` (a Subflow inside it adds another part: `a/b/node`). The Subflow node's own entries also carry `flow_id`, and on success `snapshot_id` (the version that ran, `null` when that flow had no snapshot). `recordNames(graph)` in `shared/nodes.js` maps every key to a name like `Subflow › Node`, from an execution's `graph` and its `subflows`.
 
 On the server, an `input` or `output` larger than 64 KB is stored as `{ "_truncated": true, "size": 123456, "preview": "…" }` (the first 2000 characters), a value JSON can't encode as `{ "_unserializable": "…" }`, and each node keeps at most 50 entries per execution.
 

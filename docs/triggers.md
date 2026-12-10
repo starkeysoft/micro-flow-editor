@@ -19,6 +19,7 @@ A flow may have any number of triggers. Each run starts from exactly one of them
 - **Schedule:** the Schedule Trigger that fired.
 - **Webhook:** the Webhook Trigger whose path and method match the request.
 - **[Runtime](runtime.md):** the `trigger_id` option, or the same default as the editor.
+- **Subflow node:** the other flow's Subflow Trigger (see [Subflow Trigger](#subflow-trigger)).
 
 ## Active Flows
 
@@ -37,11 +38,15 @@ Schedule and Webhook triggers only listen while the flow is **active**. Turn it 
 - New flows, duplicated flows and imported flows start inactive.
 - [Archiving](editor.md#archived-flows) a flow drops its triggers and stops its running executions, so its webhook paths answer `404` and its schedules stop firing. An unarchived flow comes back **inactive**; turn it on again to register its triggers.
 
-Manual Triggers don't care whether the flow is active.
+Manual and Subflow Triggers don't care whether the flow is active.
 
 ## Manual Trigger
 
 Fires when you press Run. Its output is its **Output JSON**. Executions started this way have the mode `manual`. With the [runtime](runtime.md), a `trigger_payload` replaces the Output JSON.
+
+## Subflow Trigger
+
+Fires when another flow's [Subflow](nodes.md#subflow) node runs this flow, and outputs that node's resolved Input. The run is part of the calling flow's execution (mode and execution id are the caller's), so it doesn't appear in this flow's executions. It runs this flow's latest snapshot, whether or not this flow is active. Pressing Run in this flow's editor fires it with its **Test input** instead. Its optional **Expected input** text, with the test input as an example, is shown to whoever picks this flow in a Subflow node.
 
 ## Schedule Trigger
 

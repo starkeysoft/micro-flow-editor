@@ -106,7 +106,7 @@ test('respond node and preview', async () => {
   const { result } = await run(nodes, edges);
   assert.deepEqual(result.response, { status: 201, content_type: 'application/json', body: 2 });
   const flow = await Flow.create({ name: 'p', graph: cleanGraph({ nodes, edges }) });
-  const { tree } = preview(flow, flow.graph);
+  const { tree } = await preview(flow, flow.graph);
   assert.equal(tree.steps.length, 2);
 });
 

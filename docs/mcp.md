@@ -58,7 +58,7 @@ Tool results are JSON text. Problems an agent can fix (an unknown flow, an inval
 | `list_templates` | The [starter flows](examples/templates.md) (`include_graphs: true` adds their graphs, as worked examples). |
 | `list_flows` | Every flow's summary, as in `GET /api/flows`. |
 | `get_flow` | One flow with its graph, as in `GET /api/flows/:id`. |
-| `check_flow` | Compiles a `graph`, a stored flow (`flow_id`) or both, without running it, from `trigger_id` (default: the Manual Trigger, else the first trigger). Returns `{ ok, triggers, warnings, compiled }`, where `compiled` is the micro-flow `Workflow` tree, or `{ ok: false, error, node_id }`. Warnings cover what doesn't stop a run but is almost always a mistake: a wire from a port the node doesn't have, a wire into a trigger, and nodes no trigger reaches. |
+| `check_flow` | Compiles a `graph`, a stored flow (`flow_id`) or both, without running it (including the flows its Subflow nodes run, at their latest snapshots), from `trigger_id` (default: the Manual Trigger, else the first trigger). Returns `{ ok, triggers, warnings, compiled }`, where `compiled` is the micro-flow `Workflow` tree, or `{ ok: false, error, node_id }`. Warnings cover what doesn't stop a run but is almost always a mistake: a wire from a port the node doesn't have, a wire into a trigger, and nodes no trigger reaches. |
 | `create_flow` | Creates a flow, switched off, from a `graph`, a `template` key, or neither (one Manual Trigger). Returns the flow plus a `check` of its graph. |
 | `update_flow` | Changes `name`, `description`, `graph` (the whole graph) and/or `options`. Saves a snapshot labelled `Saved through MCP` (see below). Returns the flow plus a `check`. |
 | `set_flow_active` | Switches a flow's Webhook and Schedule triggers on or off, as in `PUT /api/flows/:id { active }`. |
@@ -66,7 +66,7 @@ Tool results are JSON text. Problems an agent can fix (an unknown flow, an inval
 | `get_execution` | An execution's [result](#execution-results). `all_runs_of: <node id>` adds every recorded run of that node, with inputs. |
 | `list_executions` | A flow's latest runs (`limit`, default 20, at most 200). |
 | `stop_execution` | Stops a running execution. |
-| `archive_flow` | [Archives](editor.md#archived-flows) a flow, as in `POST /api/flows/:id/archive`. It can be unarchived in the editor. |
+| `archive_flow` | [Archives](editor.md#archived-flows) a flow, as in `POST /api/flows/:id/archive`. It can be unarchived in the editor. If other flows run it with a Subflow node, it's refused with their names unless `force` is `true`. |
 
 There is no tool that deletes a flow or a snapshot; archiving is as far as an agent goes.
 
@@ -83,7 +83,7 @@ There is no tool that deletes a flow or a snapshot; archiving is as far as an ag
 }
 ```
 
-`nodes` has each node's run count and its **last** run (status, branch, error, note and output, clipped like everywhere else at 64 KB). `log` is the last 100 log lines (warnings and errors are prefixed with `[warn]` / `[error]`), and `log_entries` the full count. `run_flow` also adds `last_output` (the flow's last output) and, when a Respond node ran, `webhook_response`.
+`nodes` has each node's run count and its **last** run (status, branch, error, note and output, clipped like everywhere else at 64 KB). Nodes inside a [Subflow](nodes.md#subflow) are listed with ids like `<subflow node id>/<node id>` and names like `Run child › Add`. `log` is the last 100 log lines (warnings and errors are prefixed with `[warn]` / `[error]`), and `log_entries` the full count. `run_flow` also adds `last_output` (the flow's last output) and, when a Respond node ran, `webhook_response`.
 
 ## What Agents Change
 

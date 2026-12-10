@@ -1,4 +1,6 @@
 // Turns micro-flow's step/workflow events into per-node records.
+// Inside a Subflow, node ids are prefixed "<subflow node id>/" (compile.js),
+// so records and hooks for the other flow's nodes can't clash with this one's.
 //
 // Action nodes record their own runs (compile.js). Control nodes (If, Switch,
 // Filter, Skip Next If, Wait, loops) have no callable of ours, so they are
@@ -78,8 +80,11 @@ function install() {
     step_failed({ observation: o, entry }) {
       if (!entry.node_id || entry.kind === 'case') return;
       // Action nodes record their own errors; a loop's group step fails along
-      // with the loop step, which records it.
-      if (entry.kind !== 'action' && entry.kind !== 'group') {
+      // with the loop step, which records it; a Subflow records the error its
+      // flow failed with (onFailed, from compile.js).
+      if (entry.onFailed) {
+        entry.onFailed();
+      } else if (entry.kind !== 'action' && entry.kind !== 'group') {
         o.ctx.record(entry.node_id, { status: 'error', error: 'a step inside this node or its branch failed' });
       }
       o.hooks.done?.(entry.node_id);

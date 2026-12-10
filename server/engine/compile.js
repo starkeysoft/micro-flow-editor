@@ -13,6 +13,10 @@
 //   node is a single step to its Workflow (a Skip Next If skips all of it).
 // - Wait → DelayStep, Filter/Skip Next If → FlowControlStep; they pass their
 //   input straight through.
+// - Subflow → a group Step whose callable is [· start, Step(callable = the
+//   other flow's compiled root Workflow), · done]. The other flow compiles
+//   with its own ctx (childContext) and its node ids prefixed
+//   "<subflow node id>/", so its records can't clash with this flow's.
 // A node reached by several paths compiles once per path; `steps` maps every
 // compiled step id back to its node.
 import {
@@ -28,6 +32,13 @@ import {
 import schedule from 'node-schedule';
 import { NODE_TYPES, getPath, resolve, conditionValue, isTrigger } from '../../shared/nodes.js';
 import { ACTIONS } from './actions.js';
+import { childContext, resetContext } from './context.js';
+
+// Subflows inside subflows, at most this deep.
+export const MAX_SUBFLOW_DEPTH = 8;
+// Compiled steps in one run, counting every subflow (a flow used on several
+// paths compiles once per path, so nesting multiplies).
+export const MAX_COMPILED_STEPS = 20000;
 
 export class GraphError extends Error {
   constructor(message, node_id = null) {
@@ -119,13 +130,33 @@ function keepOneSession(workflow) {
   };
 }
 
-export function compileGraph(graph, ctx, { trigger_id = null, exit_on_error = true, max_loop_iterations = 1000 } = {}) {
+// options.subflows: Map(flow_id → { id, name, graph, options, snapshot_id })
+// from resolveSubflows(). options.flow_stack: ids of the flows being compiled
+// (the root flow's own id first, when it has one), to catch cycles.
+// id_prefix, name_prefix and shared are set only for a Subflow's compile.
+export function compileGraph(graph, ctx, {
+  trigger_id = null,
+  exit_on_error = true,
+  max_loop_iterations = 1000,
+  subflows = new Map(),
+  flow_stack = [],
+  id_prefix = '',
+  name_prefix = '',
+  shared = null,
+} = {}) {
   const { trigger } = validate(graph, trigger_id);
   const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
-  const steps = new Map();      // step id → { node_id, kind, inputFn }
-  const step_order = [];        // every compiled step id, in creation order
-  const children = new Map();   // step id → [{ label, workflow }] (for the tree view)
-  const workflows = new Set();
+  // One set of maps for the whole run, subflows included.
+  const all = shared ?? {
+    steps: new Map(),           // step id → { node_id, kind, inputFn }; node ids are prefixed inside subflows
+    children: new Map(),        // step id → [{ label, workflow }] (for the tree view)
+    workflows: new Set(),
+    names: new Map(),           // recorded node id → display name ("Subflow › Node" inside subflows)
+    subflows_used: {},          // flow_id → { name, snapshot_id, graph }
+  };
+  const { steps, children, workflows } = all;
+  const step_order = [];        // this graph's compiled step ids, in creation order
+  for (const node of graph.nodes) all.names.set(id_prefix + node.id, name_prefix + node.name);
 
   const successors = (node_id, port) =>
     graph.edges.filter((e) => e.from === node_id && e.port === port);
@@ -141,13 +172,16 @@ export function compileGraph(graph, ctx, { trigger_id = null, exit_on_error = tr
   };
 
   const track = (step, entry) => {
-    steps.set(step.id, entry);
+    if (steps.size >= MAX_COMPILED_STEPS) {
+      throw new GraphError(`This flow and its subflows compile to more than ${MAX_COMPILED_STEPS} steps.`);
+    }
+    steps.set(step.id, entry.node_id ? { ...entry, node_id: id_prefix + entry.node_id } : entry);
     step_order.push(step.id);
     return step;
   };
 
-  function makeWorkflow(name, wf_steps) {
-    const wf = new Workflow({ name, exit_on_error, steps: wf_steps });
+  function makeWorkflow(name, wf_steps, exit = exit_on_error) {
+    const wf = new Workflow({ name, exit_on_error: exit, steps: wf_steps });
     keepOneSession(wf);
     workflows.add(wf);
     return wf;
@@ -441,13 +475,125 @@ export function compileGraph(graph, ctx, { trigger_id = null, exit_on_error = tr
         return [group, ...after('done', outputOf(done.id, inputFn))];
       }
 
+      case 'subflow': {
+        const flow_id = String(node.config.flow_id ?? '').trim();
+        const fail = (message) => { throw new GraphError(`Subflow "${node.name}": ${message}`, node.id); };
+        if (!flow_id) fail('choose the flow it runs.');
+        const sub = subflows.get(flow_id);
+        if (!sub) fail(`there is no flow with the id "${flow_id}".`);
+        if (flow_stack.includes(flow_id)) fail(`"${sub.name}" ends up running itself. Subflows can't form a cycle.`);
+        if (flow_stack.length >= MAX_SUBFLOW_DEPTH) fail(`subflows are nested more than ${MAX_SUBFLOW_DEPTH} deep.`);
+        const entries = sub.graph.nodes.filter((n) => n.type === 'subflow_trigger');
+        if (entries.length === 0) fail(`"${sub.name}" needs a Subflow Trigger to be run by another flow.`);
+        if (entries.length > 1) fail(`"${sub.name}" has more than one Subflow Trigger.`);
+
+        const prefix = `${id_prefix}${node.id}/`;
+        // ctx.record adds this flow's own prefix, so the child adds only its part.
+        const child_ctx = childContext(ctx, { prefix: `${node.id}/`, label: node.name });
+        let inner;
+        try {
+          inner = compileGraph({ ...sub.graph, name: sub.name }, child_ctx, {
+            trigger_id: entries[0].id,
+            // The other flow's own "stop on error" setting: with it off, its
+            // root Workflow ends complete and this node succeeds.
+            exit_on_error: sub.options?.exit_on_error !== false,
+            max_loop_iterations,
+            subflows,
+            flow_stack: [...flow_stack, flow_id],
+            id_prefix: prefix,
+            name_prefix: `${name_prefix}${node.name} › `,
+            shared: all,
+          });
+        } catch (error) {
+          // Its node ids aren't on this canvas, so point at the Subflow node.
+          if (error instanceof GraphError) fail(`in "${sub.name}": ${error.message}`);
+          throw error;
+        }
+        all.subflows_used[flow_id] ??= { name: sub.name, snapshot_id: sub.snapshot_id ?? null, graph: sub.graph };
+
+        let input;
+        let started;
+        const start = new Step({
+          name: `· ${node.name} start`,
+          max_timeout_ms: null,
+          callable: function subflowStart() {
+            checkStop();
+            resetContext(child_ctx);
+            ctx.out.delete(done.id);
+            ctx.failed.delete(done.id);
+            started = Date.now();
+            input = inputFn();
+            if (input === undefined) {
+              // An earlier node failed: skip the call (micro-flow's own skip
+              // flag on this group's Workflow), like an action node would.
+              child_ctx.subflow_call = null;
+              this.setParentWorkflowValue(this.parent_workflow_id, 'should_skip', true);
+              return;
+            }
+            let value = resolve(node.config.input, input, ctx);
+            // JSON written with {{ }} inside it resolves to text; pass it as JSON
+            // (as the Respond node does).
+            if (typeof value === 'string' && /^\s*[[{]/.test(value)) {
+              try { value = JSON.parse(value); } catch { /* pass the text */ }
+            }
+            child_ctx.subflow_call = { input: value };
+          },
+        });
+        const call = new Step({ name: `${node.name} › ${sub.name}`, callable: inner.root, max_timeout_ms: null });
+        const done = new Step({
+          name: `· ${node.name} done`,
+          max_timeout_ms: null,
+          callable: function subflowDone() {
+            if (!child_ctx.subflow_call) {
+              ctx.failed.add(this.id);
+              ctx.record(node.id, { status: 'skipped', note: 'no input: an earlier node failed' });
+              return;
+            }
+            // Like a webhook caller: the Respond body if one ran, else the last output.
+            const output = (child_ctx.response ? child_ctx.response.body : child_ctx.last) ?? null;
+            ctx.out.set(this.id, output);
+            ctx.last = output;
+            ctx.by_name.set(node.name, output);
+            ctx.record(node.id, {
+              status: 'success', input, output, ms: Date.now() - started, attempt: group.retry_count,
+              flow_id, snapshot_id: sub.snapshot_id ?? null,
+            });
+          },
+        });
+        track(start, { node_id: null, kind: 'hidden' });
+        track(call, { node_id: null, kind: 'call' });
+        track(done, { node_id: null, kind: 'hidden' });
+        children.set(call.id, [{ label: 'callable', workflow: inner.root }]);
+        // Always exit on error inside the group, so a failed call fails the
+        // group Step (which retries) whatever this flow's own setting is.
+        const group_wf = makeWorkflow(`${node.name} › flow`, [start, call, done], true);
+        const group = new Step({ ...stepOptions(node, true), callable: group_wf });
+        track(group, {
+          node_id: node.id,
+          kind: 'subflow',
+          inputFn,
+          // observe.js calls this on step_failed (after the last retry).
+          onFailed() {
+            ctx.failed.add(done.id);
+            ctx.iteration_failed = true;
+            const error = group.errors.at(-1);
+            ctx.record(node.id, {
+              status: 'error', input, error: error?.message ?? 'the subflow failed',
+              ms: started ? Date.now() - started : undefined, attempt: group.retry_count, flow_id,
+            });
+          },
+        });
+        children.set(group.id, [{ label: 'callable', workflow: group_wf }]);
+        return [group, ...after('main', outputOf(done.id, inputFn))];
+      }
+
       default:
         throw new GraphError(`Node type "${node.type}" can't be compiled.`, node.id);
     }
   }
 
   const root = makeWorkflow(graph.name || 'flow', chain({ id: null, to: trigger.id }, () => undefined, []));
-  return { root, trigger, steps, children, workflows };
+  return { root, trigger, steps, children, workflows, names: all.names, subflows_used: all.subflows_used };
 }
 
 // A plain description of the compiled tree, for the editor's micro-flow tab.

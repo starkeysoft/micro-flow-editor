@@ -25,7 +25,7 @@ The editor has two pages: the **flows page** (`/`) lists your flows, and the **c
 ## The Flows Page
 
 - **New flow** creates a flow with a single Manual Trigger called **Start**.
-- **Import** loads a JSON file made by **Export JSON** (see [Data Model: Export Format](data-model.md#export-format)). Imported flows start inactive.
+- **Import** loads a JSON file made by **Export JSON** (see [Data Model: Export Format](data-model.md#export-format)). Imported flows start inactive. If the file holds the flows its Subflow nodes run, you're asked whether to import them too (as new flows, with the Subflow nodes pointed at the copies) or to keep the Subflow nodes' flow ids (when those flows already exist here).
 - **Start from a template** creates a flow from one of the [bundled templates](examples/templates.md).
 - Each flow card shows its triggers, node count ("1 node", "5 nodes") and last execution. Its footer has the **Active** switch (see [Triggers](triggers.md#active-flows)), **Duplicate**, **Export JSON**, **Archive** (box icon, see [Archived Flows](#archived-flows)) and **Delete**. The switch is disabled until the flow has a Schedule or Webhook trigger.
 - A search box appears once there are more than four flows.
@@ -42,6 +42,8 @@ Archiving takes a flow out of the flow list without losing it. Archive a flow wi
 - deletes its other snapshots and its execution history.
 
 From the editor, pending autosave edits are sent first, and the editor returns to the flows page afterwards.
+
+If other flows run the flow with a [Subflow](nodes.md#subflow) node, archiving (and deleting) lists them and asks again, since they will fail until they're changed.
 
 Archived flows are listed in the **Archived** section at the bottom of the flows page (after the templates). It is collapsed by default and its heading shows how many there are. Each entry shows the flow's name, description, trigger badges, node count and **archived *time* by *user*** (the user only when sign-in was on). Its buttons:
 
@@ -94,12 +96,12 @@ Click a node to open the inspector on the right. You can rename the node in its 
 
 ### Parameters
 
-The node's own fields, with a short description at the top. Fields that hold JSON are checked as you type. A Webhook Trigger shows its full URL here. The **Expressions** box lists the expression roots you can use. See [Node Reference](nodes.md) for every field.
+The node's own fields, with a short description at the top. Fields that hold JSON are checked as you type. A Webhook Trigger shows its full URL here. A Subflow node picks its flow from a list, with an **Open ↗** link and a warning when that flow has unsaved changes (Subflow nodes run its latest snapshot), and shows what that flow expects as input (its Subflow Trigger's description and test input, with **Use as input**). The **Expressions** box lists the expression roots you can use. See [Node Reference](nodes.md) for every field.
 
 ### Settings
 
 - **Retries (max_retries)** - 0 to 10. micro-flow runs the step again this many times if it fails.
-- **Timeout ms (max_timeout_ms)** - applies to each attempt. Blank means 30000 ms (micro-flow's default) for ordinary nodes, and no timeout for nodes that contain branches (If, Switch, Loop Over Items, Repeat, Repeat While).
+- **Timeout ms (max_timeout_ms)** - applies to each attempt. Blank means 30000 ms (micro-flow's default) for ordinary nodes, and no timeout for nodes that contain branches or a whole flow (If, Switch, Loop Over Items, Repeat, Repeat While, Subflow).
 - **Notes** - free text for yourself.
 - **Duplicate** and **Delete node** buttons.
 
@@ -109,11 +111,13 @@ The Wait node has no retries or timeout settings, only notes.
 
 After a run, the Data tab shows what the node did on each pass: **Run N of M** with arrows to step through passes, the status (`success`, `error`, `retrying`, `skipped`), the time it took, the attempt number, the branch taken (for If and Switch), any error, and the node's **Input** and **Output** as JSON. Clicking a node that has run data opens this tab directly.
 
+For a [Subflow](nodes.md#subflow) node, **Inside the subflow** lists every node of the other flow that ran, in the order they first ran (nested subflows indented), each with its last status, run count and time. Expand one to see its last error, input and output. The canvas shows the Subflow node's name for the other flow (`runs Enrich customer`).
+
 ## Running a Flow
 
 Press **▶ Run** in the top bar (or Ctrl/⌘ + Enter). Run sends the canvas as it is now, whether or not it is in a snapshot. (Webhook and scheduled runs of an active flow use the latest snapshot instead; see [Saving and Snapshots](#saving-and-snapshots).)
 
-When a flow has several triggers, Run starts from the selected trigger if one is selected. Otherwise it starts from the first Manual Trigger, or else the first trigger. The **▶** button on a trigger node runs from that trigger. Running a Webhook Trigger by hand uses its **Test body**. Running a Schedule Trigger by hand outputs `{ timestamp }`.
+When a flow has several triggers, Run starts from the selected trigger if one is selected. Otherwise it starts from the first Manual Trigger, or else the first trigger. The **▶** button on a trigger node runs from that trigger. Running a Webhook Trigger by hand uses its **Test body**, and a Subflow Trigger its **Test input**. Running a Schedule Trigger by hand outputs `{ timestamp }`.
 
 While a run is in progress:
 
@@ -140,7 +144,7 @@ The drawer at the bottom has five tabs. Click a tab to open it, and click ▾ / 
 
 Click an execution in the **Executions** tab. Its node data, log and output cards load onto the canvas, and a **viewing … run** badge appears in the drawer bar. New runs don't replace what you are viewing. Click **✕** on the badge to go back to the live view.
 
-Execution data is shown on the canvas as it is now. If nodes have been removed since that run, a message says how many are missing.
+Execution data is shown on the canvas as it is now. If nodes have been removed since that run, a message says how many are missing. A Subflow node's trace is named from the versions of the other flows that ran, which the execution keeps.
 
 ## Saving and Snapshots
 

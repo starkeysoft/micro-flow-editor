@@ -151,6 +151,45 @@ test('templates, and webhooks once a flow is active', async () => {
   await mcp.close();
 });
 
+test('subflows: check_flow compiles them, run_flow names their nodes', async () => {
+  const mcp = await connect();
+  const child = await call(mcp, 'create_flow', {
+    name: 'Child',
+    graph: {
+      nodes: [
+        { id: 'in', type: 'subflow_trigger', name: 'In', x: 0, y: 0, config: {} },
+        { id: 'add', type: 'set', name: 'Add', x: 260, y: 0, config: { assignments: 'added = {{n}}!' } },
+      ],
+      edges: [{ from: 'in', port: 'main', to: 'add' }],
+    },
+  });
+  const parent_graph = {
+    nodes: [
+      { id: 't', type: 'manual', name: 'Start', x: 0, y: 0, config: { json: '{ "n": 3 }' } },
+      { id: 'sub', type: 'subflow', name: 'Run child', x: 260, y: 0, config: { flow_id: child.id } },
+    ],
+    edges: [{ from: 't', port: 'main', to: 'sub' }],
+  };
+  const checked = await call(mcp, 'check_flow', { graph: parent_graph });
+  assert.equal(checked.ok, true, checked.error);
+  assert.match(JSON.stringify(checked.compiled), /"workflow":"Child"/);
+  const broken = await call(mcp, 'check_flow', { graph: { ...parent_graph, nodes: [parent_graph.nodes[0], { ...parent_graph.nodes[1], config: { flow_id: 'missing' } }] } });
+  assert.equal(broken.ok, false);
+  assert.equal(broken.node_id, 'sub');
+
+  const parent = await call(mcp, 'create_flow', { name: 'Parent', graph: parent_graph });
+  const result = await call(mcp, 'run_flow', { flow_id: parent.id });
+  assert.equal(result.status, 'success', result.error);
+  assert.deepEqual(result.last_output, { n: 3, added: '3!' });
+  assert.ok(result.nodes.some((n) => n.node_id === 'sub/add' && n.name === 'Run child › Add'));
+
+  // archive_flow refuses a flow others run, unless forced.
+  await assert.rejects(call(mcp, 'archive_flow', { flow_id: child.id }), /Parent/);
+  const archived = await call(mcp, 'archive_flow', { flow_id: child.id, force: true });
+  assert.equal(archived.id, child.id);
+  await mcp.close();
+});
+
 test('refuses cross-site requests and GET', async () => {
   const res = await fetch(`${base}/mcp`, {
     method: 'POST',

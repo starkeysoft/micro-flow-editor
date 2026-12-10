@@ -7,10 +7,10 @@ Fields marked *templated* accept [expressions](expressions.md) such as `{{ name 
 ## Table of Contents
 - [How Data Moves](#how-data-moves)
 - [Settings (Every Node)](#settings-every-node)
-- [Triggers](#triggers): [Manual Trigger](#manual-trigger), [Schedule Trigger](#schedule-trigger), [Webhook Trigger](#webhook-trigger)
+- [Triggers](#triggers): [Manual Trigger](#manual-trigger), [Schedule Trigger](#schedule-trigger), [Webhook Trigger](#webhook-trigger), [Subflow Trigger](#subflow-trigger)
 - [Data](#data): [HTTP Request](#http-request), [Edit Fields](#edit-fields), [Transform](#transform), [Random Number](#random-number)
 - [Logic](#logic): [If](#if), [Switch](#switch), [Filter (Stop If)](#filter-stop-if), [Skip Next If](#skip-next-if)
-- [Flow](#flow): [Loop Over Items](#loop-over-items), [Repeat](#repeat), [Repeat While](#repeat-while), [Wait](#wait), [Chaos Monkey](#chaos-monkey)
+- [Flow](#flow): [Loop Over Items](#loop-over-items), [Repeat](#repeat), [Repeat While](#repeat-while), [Subflow](#subflow), [Wait](#wait), [Chaos Monkey](#chaos-monkey)
 - [Output](#output): [Output Card](#output-card), [Log](#log), [Respond to Webhook](#respond-to-webhook)
 - [Conditions and Operators](#conditions-and-operators)
 
@@ -29,7 +29,7 @@ The inspector's **Settings** tab sets these on every node except Wait:
 | Setting | micro-flow option | Range | Default |
 |---------|-------------------|-------|---------|
 | Retries | `max_retries` | 0–10 | `0` |
-| Timeout ms | `max_timeout_ms` | 0–86 400 000 | blank: `30000` for ordinary nodes, no timeout for If, Switch and the loop nodes |
+| Timeout ms | `max_timeout_ms` | 0–86 400 000 | blank: `30000` for ordinary nodes, no timeout for If, Switch, the loop nodes and Subflow |
 | Notes | none | free text | blank |
 
 ## Triggers
@@ -67,6 +67,17 @@ Runs the flow when a request arrives at `/webhook/<path>` while the flow is acti
 | Test body | JSON used as `body` when you press Run in the editor. |
 
 Output: `{ method, path, query, headers, body }`. When run from the editor, `query` and `headers` are empty, `body` is the test body, and `method` is the configured method (`POST` for `ANY`). The caller receives what a [Respond to Webhook](#respond-to-webhook) node sets, or else the flow's last output.
+
+### Subflow Trigger
+
+Lets other flows run this flow with a [Subflow](#subflow) node. A flow can be chosen by a Subflow node only if it has exactly one Subflow Trigger. It never fires by itself, so the flow doesn't need to be active.
+
+| Field | Description |
+|-------|-------------|
+| Expected input | Optional text describing what callers should pass in (`{ email, name }: the customer to enrich`). A calling Subflow node's inspector shows it, and the canvas shows it on this node. |
+| Test input | JSON output when you press Run in this flow's editor. Default `{}`. Callers' inspectors also show it as an example, with **Use as input**. |
+
+Output: the resolved **Input** of the Subflow node that called this flow. Run in the editor outputs the test input; the [runtime](runtime.md) outputs its `trigger_payload` when one is given.
 
 ## Data
 
@@ -219,6 +230,23 @@ Each pass gets the input plus an `index` field (0, 1, 2, …). A non-object inpu
 Runs the `each` branch while a condition holds. **Compiles to:** `LoopStep` with `loop_type: 'while'`. **Ports:** `each`, `done`. Fields as for [If](#if).
 
 The condition is checked before each pass. On the first pass it reads the node's input, and after that it reads the **previous pass's output**, which is also that next pass's input. So the branch can move toward the exit, for example by adding 1 to a `count` field each pass. The loop also stops after `MAX_LOOP_ITERATIONS` passes, without an error. `done` gets the list of results.
+
+### Subflow
+
+Runs another flow as one step. **Compiles to:** a group `Step` whose callable is a `Workflow` of three steps: a hidden start step, a `Step` whose callable is the other flow's whole compiled root `Workflow`, and a hidden done step. See [Compilation](compilation.md#subflows).
+
+| Field | Description |
+|-------|-------------|
+| Flow | The flow to run, stored as its id. The editor lists every other flow; only those whose latest snapshot has exactly one [Subflow Trigger](#subflow-trigger) can be chosen (one that has it only in unsaved changes says *save it first*). **Open ↗** opens the chosen flow in a new tab. Below the Input field, the inspector shows what the chosen flow **expects**: its Subflow Trigger's Expected input text and its test input as an example, which **Use as input** copies into the Input field. If that flow has unsaved changes, a warning says this node won't run them until they're saved. Through the API and MCP, set `flow_id` directly. |
+| Input | *Templated.* What the other flow's Subflow Trigger outputs. Default `{{$}}` (this node's input). Text that looks like JSON (`{ "id": {{ id }} }`) is passed as JSON. |
+
+- The other flow runs its **latest saved snapshot**, the version its webhooks and schedules run. A flow that was never saved as a snapshot runs its current working copy. Save the other flow to change what its callers run.
+- It has **its own data**: inside it, `$node["Name"]`, `$trigger` and `$item` refer to its own nodes, trigger and loops. The Input field is the only way in, and the output the only way out.
+- **Output:** the body of a [Respond to Webhook](#respond-to-webhook) node if one ran in the other flow, otherwise its last output. Its Respond node doesn't answer this flow's webhook caller.
+- **Errors:** if the other flow fails, this node fails with its error. Retries run the whole other flow again. If the other flow has **Stop on first error** off, its failures don't fail this node.
+- Its runs are recorded in this flow's execution: each of its nodes under the id `<subflow node id>/<node id>`, named `<Subflow name> › <node name>`; its Output cards and Log lines appear in this run too. They don't appear in the other flow's executions. In the editor, this node's **Data** tab lists them under **Inside the subflow**.
+- **Export** includes every flow its Subflow nodes run (`subflows`), so the file imports elsewhere, with new ids, and runs in the [runtime](runtime.md). Archiving or deleting a flow other flows run asks first (the API answers `409` unless forced).
+- A flow can't end up running itself (directly or through other subflows); subflows nest at most 8 deep. These, a missing flow and a missing Subflow Trigger are errors on the Subflow node when the flow is compiled.
 
 ### Wait
 

@@ -11,6 +11,7 @@ How a graph on the canvas becomes a tree of micro-flow objects. The compiler is 
 - [Branches: If and Switch](#branches-if-and-switch)
 - [Loops](#loops)
 - [Hidden Steps](#hidden-steps)
+- [Subflows](#subflows)
 - [Flow Control: Filter and Skip Next If](#flow-control-filter-and-skip-next-if)
 - [Wait and the DelayStep Subclass](#wait-and-the-delaystep-subclass)
 - [Settings: Retries and Timeouts](#settings-retries-and-timeouts)
@@ -135,6 +136,33 @@ Workflow "Weather board"
 
 A [Filter](nodes.md#filter-stop-if) directly in the branch breaks the body `Workflow` before **collect** runs, which is why it drops the item.
 
+## Subflows
+
+A [Subflow](nodes.md#subflow) node runs another flow, using micro-flow's own composition: a `Step`'s callable can be a whole `Workflow`, and when that `Workflow` fails, so does the `Step`.
+
+**Before compiling**, the server loads every flow the graph's Subflow nodes name, recursively (`resolveSubflows()` in `server/engine/subflows.js`), because `compileGraph()` is synchronous. Each flow is loaded once, at its latest snapshot (`liveVersion()`), after writing its pending autosave. The [runtime](runtime.md) does the same synchronously (`resolveSubflowsSync()`), from its `flows` option or the export's `subflows`.
+
+**While compiling**, the other flow's graph is compiled into its own tree of `Workflow`s, started at its Subflow Trigger, and placed in a group `Step` like a loop's:
+
+```text
+Step "Enrich"                                 the Subflow node: its Retries and Timeout
+  callable: Workflow "Enrich › flow"          (always exit_on_error: true)
+    ├── Step "· Enrich start"                 clears the other flow's context, resolves Input
+    ├── Step "Enrich › Customer lookup"
+    │     callable: Workflow "Customer lookup"  the other flow's root Workflow
+    │       ├── Step "In"                      its Subflow Trigger
+    │       └── …                              its whole compiled tree
+    └── Step "· Enrich done"                  output: its Respond body, else its last output
+```
+
+- **Its own context.** The other flow compiles with a child context (`childContext()` in `server/engine/context.js`) with its own outputs, `$node`, `$trigger` and `$item`. It shares the run's stop flag and abort signal, its execution and its sinks for node records, Output cards and Log lines. **start** clears that context on every call, so in a loop each pass starts fresh.
+- **Prefixed node ids.** Its nodes are recorded as `<subflow node id>/<node id>` (deeper nesting adds more parts), so they can't clash with this flow's ids even when the same flow is used twice. They are named `<Subflow name> › <node name>` in the log.
+- **Errors.** The group `Workflow` always has `exit_on_error: true`, so a failed call fails the group `Step` whatever this flow's own setting is; the group step then retries (running the whole other flow again) or fails, and the Subflow node is recorded with the error the other flow failed with. Inside, the other flow keeps its **own** Stop on first error setting: with it off, its root `Workflow` ends `complete` and the node succeeds.
+- **No input.** When an earlier node failed, **start** sets micro-flow's `should_skip` on the group `Workflow`, so the call is skipped and **done** records the node as `skipped`.
+- **Skip Next If** in front of a Subflow skips the whole group, like a loop.
+- **Checks.** A missing flow, a flow without exactly one Subflow Trigger, a flow that ends up running itself, nesting deeper than 8 and more than 20 000 compiled steps in all are `GraphError`s on the Subflow node. Errors inside the other flow's graph are reported on the Subflow node too, with the other flow's name.
+- The micro-flow tab shows the other flow's tree under the Subflow node.
+
 ## Flow Control: Filter and Skip Next If
 
 Both compile to a `FlowControlStep` whose `conditional` is built the same way as an If's. When the condition is true, micro-flow sets `should_break` (Filter) or `should_skip` (Skip Next If) on the `Workflow` the step sits in:
@@ -142,7 +170,7 @@ Both compile to a `FlowControlStep` whose `conditional` is built the same way as
 - `break` ends that `Workflow`. In a branch, that is the rest of the branch. At the top level, it ends the run, which still counts as a success.
 - `skip` skips the next step in that `Workflow`. For an action node, the skipped node's input passes on to the node after it.
 
-Every node is a single step in its `Workflow` (a loop node through its [group step](#loops)), so a Skip Next If skips exactly one node: an action, an If or Switch with all its branches, or a whole loop. The skipped node is recorded as `skipped` (`skipped by Skip Next If`).
+Every node is a single step in its `Workflow` (a loop or Subflow node through its [group step](#loops)), so a Skip Next If skips exactly one node: an action, an If or Switch with all its branches, or a whole loop. The skipped node is recorded as `skipped` (`skipped by Skip Next If`).
 
 When the skipped node is a loop, the whole loop is skipped and its `done` branch receives the loop's own input instead of a results list, just as a skipped action node passes its input on.
 
@@ -162,7 +190,7 @@ Each node's [settings](nodes.md#settings-every-node) map onto step options:
 | Setting | Step option | Notes |
 |---------|-------------|-------|
 | Retries | `max_retries` | Clamped to 0–10. micro-flow emits `step_retrying` before each retry, and the node's Data tab shows each attempt. |
-| Timeout ms | `max_timeout_ms` | Blank or 0: `30000` for action nodes, triggers, Filter and Skip Next If; `null` (no timeout) for If, Switch and the loop nodes, whose branches may take a while. For a `LoopStep` the timeout covers the whole loop, not each pass. |
+| Timeout ms | `max_timeout_ms` | Blank or 0: `30000` for action nodes, triggers, Filter and Skip Next If; `null` (no timeout) for If, Switch, the loop nodes and Subflow, whose branches may take a while. A Subflow's settings go on its group step and cover the whole other flow. For a `LoopStep` the timeout covers the whole loop, not each pass. |
 
 Wait ignores both. Hidden steps, loop group steps, fan-out branch steps and `Case`s have no timeout.
 

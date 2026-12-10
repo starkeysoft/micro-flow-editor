@@ -54,6 +54,7 @@ const props = defineProps({
 
 const runState = inject('runState');
 const actions = inject('nodeActions');
+const flowNames = inject('flowNames', null);
 
 const def = computed(() => NODE_TYPES[props.data.type]);
 const nodeLike = computed(() => ({ type: props.data.type, config: props.data.config }));
@@ -63,7 +64,7 @@ const state = computed(() => runState[props.id]);
 
 const summary = computed(() => {
   try {
-    return def.value?.summary?.(props.data.config) ?? '';
+    return def.value?.summary?.(props.data.config, flowNames?.value) ?? '';
   } catch {
     return '';
   }

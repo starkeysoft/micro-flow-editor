@@ -140,7 +140,9 @@ export function describeCondition(path, op, value) {
 // micro:   the micro-flow class it compiles to (shown in the inspector).
 // inputs:  false for triggers.     outputs: port names, or a function of config.
 // fields:  inspector form. kind is text | textarea | json | number | select |
-//          operator | cases | checkbox; show(config) hides a field.
+//          operator | cases | checkbox | flow (picker of other flows, stores an
+//          id); show(config) hides a field.
+// summary: (config, flow_names?) → canvas text; flow_names maps flow id → name.
 export const TRANSFORM_OPS = [
   ['get', 'get value at path'], ['add', 'add N (number)'], ['pluck', 'pluck field from each item'], ['length', 'count items'],
   ['first', 'first N items'], ['last', 'last N items'], ['sum', 'sum (of field)'],
@@ -199,6 +201,19 @@ export const NODE_TYPES = {
       { key: 'sample', label: 'Test body (used by Run)', kind: 'json' },
     ],
     summary: (c) => `${c.method} /webhook/${c.path}`,
+  },
+
+  subflow_trigger: {
+    title: 'Subflow Trigger', group: 'Triggers', icon: '⧉', kind: 'trigger', color: '#f59e0b',
+    micro: 'Workflow + Step', inputs: false, outputs: ['main'],
+    blurb: 'Lets other flows run this one with a Subflow node. Outputs what the calling Subflow node passes in; Run in the editor uses the test input. A flow can have one.',
+    defaults: { description: '', sample: '{}' },
+    fields: [
+      // Shown in the calling Subflow node's inspector, with the test input as an example.
+      { key: 'description', label: 'Expected input (shown to callers)', kind: 'textarea', placeholder: 'e.g. { email, name }: the customer to enrich' },
+      { key: 'sample', label: 'Test input (used by Run; callers see it as an example)', kind: 'json' },
+    ],
+    summary: (c) => (c.description ? trim(c.description) : 'run by a Subflow node'),
   },
 
   // ── Data ──
@@ -333,6 +348,24 @@ export const NODE_TYPES = {
     summary: (c) => trim(`while ${describeCondition(c.path, c.op, c.value)}`),
   },
 
+  subflow: {
+    title: 'Subflow', group: 'Flow', icon: '⧉', kind: 'subflow', color: '#f59e0b',
+    micro: 'Step › Workflow callable', outputs: ['main'],
+    blurb: 'Runs another flow as one step: its whole compiled Workflow is this Step\'s callable. The other flow starts at its Subflow Trigger with the input below, and runs its latest saved version. Outputs its Respond body if a Respond node ran, else its last output. If it fails, this node fails (and retries the whole flow).',
+    defaults: { flow_id: '', input: '{{$}}' },
+    fields: [
+      { key: 'flow_id', label: 'Flow', kind: 'flow', placeholder: 'id of a flow with a Subflow Trigger' },
+      { key: 'input', label: 'Input (passed to its Subflow Trigger)', kind: 'textarea' },
+    ],
+    // flow_names (flow id → name) comes from the editor; the name isn't stored
+    // in the config because it would go stale when the other flow is renamed.
+    summary: (c, flow_names) => {
+      if (!c.flow_id) return 'no flow chosen';
+      const name = flow_names?.[c.flow_id];
+      return name ? trim(`runs ${name}`) : `flow ${trim(c.flow_id, 24)}`;
+    },
+  },
+
   wait: {
     title: 'Wait', group: 'Flow', icon: '⏱', kind: 'delay', color: '#94a3b8',
     micro: 'DelayStep › relative', outputs: ['main'],
@@ -408,6 +441,30 @@ export const hasInput = (node) => NODE_TYPES[node.type]?.inputs !== false;
 
 export const portLabel = (node, port) =>
   NODE_TYPES[node.type]?.portLabel?.(node.config ?? {}, port) ?? (port === 'main' ? '' : port);
+
+// Names for every node a run can record, including nodes inside Subflows,
+// whose records are keyed "<subflow node id>/<node id>" (nested deeper for
+// Subflows inside Subflows). `subflows` is { [flow_id]: { name, graph } }, as
+// stored on an execution's graph. Returns Map(id → "Subflow › Node").
+export function recordNames(graph, subflows = graph?.subflows ?? {}) {
+  return new Map([...recordNodes(graph, subflows)].map(([id, { name }]) => [id, name]));
+}
+
+// The same walk, keeping each node: Map(record id → { node, name }).
+export function recordNodes(graph, subflows = graph?.subflows ?? {}) {
+  const found = new Map();
+  const walk = (g, id_prefix, name_prefix, stack) => {
+    for (const node of g?.nodes ?? []) {
+      found.set(id_prefix + node.id, { node, name: name_prefix + node.name });
+      const child = node.type === 'subflow' ? subflows[node.config?.flow_id] : null;
+      if (child && !stack.includes(node.config.flow_id) && stack.length < 10) {
+        walk(child.graph, `${id_prefix}${node.id}/`, `${name_prefix}${node.name} › `, [...stack, node.config.flow_id]);
+      }
+    }
+  };
+  walk(graph, '', '', []);
+  return found;
+}
 
 export const defaultSettings = () => ({ retries: 0, timeout_ms: '', notes: '' });
 

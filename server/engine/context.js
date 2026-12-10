@@ -9,6 +9,7 @@
 //   execution          { id, mode }                 response the Respond node's reply
 //   stopped, abort     set by stop()                iteration_failed (loops)
 //   block_private_networks  SSRF guard for HTTP Request nodes
+//   subflow_call       { input } when a Subflow node runs this flow (childContext)
 //   record(node_id, entry), output(card), log(text, level), sleep(ms)
 import { StopError } from './compile.js';
 
@@ -43,6 +44,39 @@ export function createContext({
     output,
     log,
   };
+}
+
+// The ctx for a flow run by a Subflow node. It has its own data (out,
+// by_name, $trigger, $item…), so the child can't see the parent's nodes, but
+// shares the parent's stop signal and sinks: records are keyed
+// "<prefix><node id>" and log lines are prefixed with the Subflow's name.
+export function childContext(parent, { prefix, label }) {
+  const ctx = createContext({
+    record: (node_id, entry) => parent.record(prefix + node_id, entry),
+    output: (card) => parent.output(card),
+    log: (text, level) => parent.log(`${label} › ${text}`, level),
+  });
+  ctx.abort = parent.abort;
+  ctx.sleep = parent.sleep;
+  // Read through to the parent: runner.js sets ctx.execution after compiling,
+  // and stopContext() only ever touches the root ctx.
+  for (const key of ['stopped', 'execution', 'block_private_networks']) {
+    Object.defineProperty(ctx, key, { get: () => parent[key], set() {}, enumerable: true });
+  }
+  ctx.subflow_call = null;
+  return ctx;
+}
+
+// Clears a child ctx before each call (a Subflow in a loop runs once per pass).
+export function resetContext(ctx) {
+  ctx.out.clear();
+  ctx.failed.clear();
+  ctx.by_name.clear();
+  ctx.last = undefined;
+  ctx.item = undefined;
+  ctx.trigger = undefined;
+  ctx.response = null;
+  ctx.iteration_failed = false;
 }
 
 export function stopContext(ctx) {

@@ -16,6 +16,26 @@ All notable changes to this project are documented here. Format loosely follows
 
 ### Added
 
+- **Subflows.** A new **Subflow** node (Flow group) runs another flow as one step, using
+  micro-flow's own composition: the other flow's compiled root `Workflow` is the callable of a
+  `Step`, inside a group step like a loop's. The other flow starts at its new **Subflow Trigger**
+  with the node's templated **Input**, runs its latest snapshot with its own data (`$node`,
+  `$trigger`, `$item`), and hands back its Respond body or else its last output. If it fails, the
+  node fails, and Retries run the whole other flow again; its own Stop on first error setting
+  still applies inside it. Its node runs, Output cards and Log lines are recorded in the calling
+  run under ids like `<subflow node id>/<node id>`; the execution's `graph` keeps the version of
+  each flow that ran (`subflows`). Missing flows, a missing Subflow Trigger, cycles and nesting
+  deeper than 8 are compile errors on the node. In the editor, the node picks its flow from a list
+  (new `GET /api/flows/callable`), links to it, warns when that flow has unsaved changes, shows its
+  name on the canvas, and its Data tab traces the other flow's node runs (`node_run` stream
+  messages for those nodes carry a `name`). Exports include the flows Subflow nodes run
+  (`subflows`, at their latest snapshots); importing recreates them as new flows and rewrites the
+  Subflow nodes' ids (`import_subflows: false` keeps the ids). The runtime runs Subflow nodes
+  from the export's `subflows` or a new `flows` option. Archiving or deleting a flow other flows
+  run answers `409` with `callers` unless `?force=1` (the editor asks; MCP `archive_flow` has
+  `force`). The Subflow Trigger has an optional **Expected input** description; a calling Subflow
+  node's inspector shows it with the trigger's test input as an example (**Use as input**). See `docs/nodes.md#subflow` and
+  `docs/compilation.md#subflows`.
 - **MCP endpoint for AI agents** at `/mcp` (Model Context Protocol, Streamable HTTP, stateless), so
   Claude Code, Claude Desktop or any MCP client can build and run flows. Tools: `get_node_types`
   (graph format, expressions, every node type, operators), `list_templates`, `list_flows`,

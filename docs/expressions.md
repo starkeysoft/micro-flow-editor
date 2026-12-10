@@ -53,6 +53,8 @@ A path that starts with one of these reads from somewhere other than the input:
 
 Roots take the rest of the path as usual: `{{ $item.name }}`, `{{ $trigger.query.page }}`, `{{ $execution.id }}`.
 
+Inside a flow run by a [Subflow](nodes.md#subflow) node, `$item`, `$trigger` and `$node` belong to that flow: `$trigger` is its Subflow Trigger's output, and `$node["Name"]` only sees its own nodes. `$execution` is the calling run's. The calling flow can't see the other flow's nodes either, only the Subflow node's output.
+
 ## Types
 
 **A field that is only one expression keeps the value's type.** `{{ count }}` gives the number `5`, `{{ tags }}` gives the array itself, and `{{ missing }}` gives `undefined`.
